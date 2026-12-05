@@ -2,6 +2,7 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useWorkspaceStore } from '@/stores/workspace.store';
 import { defaultFilename } from '@/lib/io/canvasFile';
 import type { PdfExportOptions } from './render';
+import { downloadBlob, blobFromJsPdf } from './download';
 
 /** Build and download the PDF for the open canvas (or its selection). jsPDF is loaded on demand. */
 export async function exportPdf(options: PdfExportOptions, opts: { download?: boolean } = {}) {
@@ -16,6 +17,8 @@ export async function exportPdf(options: PdfExportOptions, opts: { download?: bo
     blocks: s.blocks, connections: s.connections, scopeIds, book: s.book, canvasName, options, images,
   });
   const filename = defaultFilename(s.book.title || canvasName, options.scope === 'selection' ? 'selection' : '', new Date(), '.pdf');
-  if (opts.download !== false) doc.save(filename);
-  return { filename, pages: layout.pages.length, layout };
+  const blob = blobFromJsPdf(doc);
+  let retryDownload = () => {};
+  if (opts.download !== false) retryDownload = downloadBlob(blob, filename);
+  return { filename, pages: layout.pages.length, layout, blob, retryDownload };
 }

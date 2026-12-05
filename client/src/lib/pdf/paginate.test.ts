@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Block, Connection } from '@/types';
-import { contentToLines, groupNodes, layoutPdf, refLabel, type Measurer, type PlacedFragment, type Box } from './paginate';
+import { contentToLines, groupNodes, layoutPdf, nodeTitleOf, needsRichText, refLabel, type Measurer, type PlacedFragment, type Box } from './paginate';
 import { jsPdfMeasurer, renderPdf } from './render';
 import { jsPDF } from 'jspdf';
 
@@ -185,5 +185,35 @@ describe('pdf layout', () => {
     expect(doc.getNumberOfPages()).toBe(layout.pages.length);
     expect(doc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
     expect(jsPdfMeasurer(new jsPDF()).wrap('word '.repeat(80), 50, 'body').length).toBeGreaterThan(3);
+  });
+
+  it('does not use a data URL or mermaid header as the title', () => {
+    expect(nodeTitleOf(blk('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA', {}, 'drawing'))).toBe('Drawing');
+    expect(nodeTitleOf(blk('graph TD\n  A[User Input] --> B[Canvas]', {}, 'diagram'))).toBe('Diagram');
+    expect(nodeTitleOf(blk('', {}, 'table'))).toBe('Table');
+    expect(nodeTitleOf(blk('# Welcome to CanvasGPT', {}))).toBe('Welcome to CanvasGPT');
+  });
+
+  it('keeps Hindi and emoji on the raw line and flags rich text', () => {
+    expect(needsRichText('नमस्ते दुनिया 🎉')).toBe(true);
+    expect(needsRichText('Hello world')).toBe(false);
+    const lines = contentToLines(blk('नमस्ते दुनिया 🎉 Hindi + emoji\n\nShort note.'));
+    const first = lines.find((l) => l.raw || l.text.includes('Hindi'));
+    expect(first?.raw).toMatch(/नमस्ते/);
+    expect(first?.text).toMatch(/Hindi \+ emoji/);
+  });
+
+  it('reserves image space only when a raster exists, otherwise prints mermaid source', () => {
+    const d = blk('graph TD\n  A --> B', {}, 'diagram');
+    const blocks = { [d.id]: d };
+    const without = layoutPdf(blocks, [], [d.id], fake, { orientation: 'portrait' });
+    expect(without.nodes[d.id]!.isImage).toBe(false);
+    expect(without.nodes[d.id]!.title).toBe('Diagram');
+    expect(without.nodes[d.id]!.lines.map((l) => l.text).join('\n')).toContain('graph TD');
+    expect(without.pages.flatMap((p) => p.items).filter((it) => it.kind === 'node').every((it) => it.kind === 'node' && !it.image)).toBe(true);
+
+    const withImg = layoutPdf(blocks, [], [d.id], fake, { orientation: 'portrait', imageAspect: { [d.id]: 0.8 } });
+    expect(withImg.nodes[d.id]!.isImage).toBe(true);
+    expect(withImg.pages.flatMap((p) => p.items).some((it) => it.kind === 'node' && it.image)).toBe(true);
   });
 });

@@ -31,10 +31,11 @@ Invariants, unit-tested (including 40 random maps per run): no two boxes overlap
 
 ## Limits
 
-- **Fonts:** jsPDF's standard fonts (Helvetica) cover only Latin-1. Emoji and non-Latin scripts (Devanagari, CJK…) are stripped, and typographic punctuation is mapped to ASCII. Embedding a Unicode TTF would fix this, at roughly +300 KB per font.
+- **Fonts:** jsPDF's standard fonts (Helvetica) cover only Latin-1. Typographic punctuation is mapped to ASCII. Lines that contain Hindi, emoji or other non-Latin-1 glyphs are rasterised with the browser's fonts and embedded as images, so they still appear (those lines are not selectable). Latin-1 text stays selectable.
 - **KaTeX** blocks are printed as their TeX source in a monospace style, not as typeset math.
-- **Mermaid** diagrams are rendered to PNG (SVG → canvas, with `htmlLabels: false`) at 2× scale. They look sharp but aren't vector, and their labels can't be selected. A diagram that fails to render falls back to its source text.
+- **Mermaid** diagrams are rendered to PNG (SVG → canvas, with `htmlLabels: false`) at 2× scale. Mermaid's `width="100%"` is replaced with a pixel size first; leaving it in place used to make the SVG invalid, so the image never loaded. They look sharp but aren't vector, and their labels can't be selected. A diagram that fails to render falls back to its source text, and does not reserve an empty image box. Drawings use the title "Drawing" rather than the data URL.
 - Canvas images are embedded at their natural aspect ratio, shrunk to fit the column. Remote images blocked by CORS are skipped.
 - Free-form canvas positions are not kept: the PDF is a document re-layout, not a screenshot of the canvas.
 - Collapsed blocks are printed expanded: the PDF uses the full stored content (and ignores the on-canvas title-bar strip).
 - Raw dictation stored in a block's optional `source` field is not printed; only the distilled title and body are.
+- After export, a toast offers **Save PDF**. That second click is a fresh user gesture, which Safari needs if the automatic download after `await` was ignored.

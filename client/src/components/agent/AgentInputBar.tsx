@@ -90,7 +90,7 @@ export function AgentInputBar() {
           >
             {t.text}
             {t.action && (
-              <button type="button" className="text-canvas-accent hover:underline" onClick={() => { t.action!.run(); dismiss(t.id); }}>
+              <button type="button" data-testid="toast-action" className="text-canvas-accent hover:underline" onClick={() => { t.action!.run(); dismiss(t.id); }}>
                 {t.action.label}
               </button>
             )}

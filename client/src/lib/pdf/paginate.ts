@@ -18,7 +18,7 @@ import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 export type Orientation = 'portrait' | 'landscape';
 export type LineStyle = 'body' | 'bold' | 'code' | 'ref' | 'quote';
 
-export interface Line { text: string; style: LineStyle; /** Last wrapped line of a reference: target node id (fill in its page). */ refTo?: string }
+export interface Line { text: string; style: LineStyle; /** Last wrapped line of a reference: target node id (fill in its page). */ refTo?: string; /** Unsanitised text when Unicode was stripped from `text`. */ raw?: string }
 
 export interface Measurer {
   /** Wrap text into lines that fit `widthMm` in the given style. */
@@ -47,6 +47,8 @@ export interface PlacedFragment extends Box {
   part: number;
   parts: number;
   title: string;
+  /** Unicode title when it differs from the Latin-1 `title`. */
+  rawTitle?: string;
   kindLabel: string;
   color: string;
   depth: number;
@@ -69,7 +71,7 @@ export interface PdfPage {
   arrows: Arrow[];
 }
 
-export interface NodeDoc { id: string; title: string; kindLabel: string; color: string; lines: Line[]; refEdges: { to: string; relation: string }[]; isImage: boolean }
+export interface NodeDoc { id: string; title: string; rawTitle?: string; kindLabel: string; color: string; lines: Line[]; refEdges: { to: string; relation: string }[]; isImage: boolean }
 
 export interface PdfLayout {
   pageSize: { w: number; h: number };
@@ -97,14 +99,31 @@ const COVER_HEAD = 62;
 
 // ───────────────────────── content → lines ─────────────────────────
 
-export function sanitize(s: string): string {
+export function needsRichText(s: string): boolean {
+  return /[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/.test(s);
+}
+
+/** Typographic punctuation only; keeps Hindi, emoji and other Unicode. */
+export function normalizeText(s: string): string {
   return s
     .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\u2192/g, '->').replace(/\u2190/g, '<-')
     .replace(/[\u2022\u25CF]/g, '-')
-    // Keep Latin-1; drop emoji and other glyphs the standard PDF fonts cannot draw.
-    .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '')
     .replace(/[ \t]+$/g, '');
+}
+
+/** Latin-1 text safe for jsPDF's built-in Helvetica / Courier. */
+export function sanitize(s: string): string {
+  return normalizeText(s)
+    // Keep Latin-1; drop emoji and other glyphs the standard PDF fonts cannot draw.
+    .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '');
+}
+
+function styledLine(src: string, style: LineStyle): Line {
+  const raw = normalizeText(src);
+  const text = sanitize(src);
+  if (needsRichText(raw) && raw.trim()) return { text: text || ' ', style, raw };
+  return { text: text || (style === 'code' ? ' ' : ''), style };
 }
 
 function inlineMd(s: string): string {
@@ -123,40 +142,54 @@ function inlineMd(s: string): string {
 export function contentToLines(b: Block): Line[] {
   const out: Line[] = [];
   if (b.type === 'code') {
-    b.content.split('\n').forEach((l) => out.push({ text: sanitize(l.replace(/\t/g, '  ')) || ' ', style: 'code' }));
+    b.content.split('\n').forEach((l) => out.push(styledLine(l.replace(/\t/g, '  '), 'code')));
     return out;
   }
   if (b.type === 'drawing' || b.type === 'diagram') return out;
   let inFence = false;
   for (const raw of b.content.split('\n')) {
     if (/^\s*```/.test(raw)) { inFence = !inFence; continue; }
-    if (inFence) { out.push({ text: sanitize(raw) || ' ', style: 'code' }); continue; }
+    if (inFence) { out.push(styledLine(raw, 'code')); continue; }
     const l = raw.trimEnd();
     if (!l.trim()) { if (out.length && out[out.length - 1]!.text !== '') out.push({ text: '', style: 'body' }); continue; }
     if (/^\s*\|?\s*:?-{2,}/.test(l) && /\|/.test(l)) continue; // table separator
     if (/^\s*\|.*\|\s*$/.test(l)) {
-      out.push({ text: sanitize(l.trim().replace(/^\||\|$/g, '').split('|').map((c) => inlineMd(c.trim())).join('  |  ')), style: 'code' });
+      out.push(styledLine(l.trim().replace(/^\||\|$/g, '').split('|').map((c) => inlineMd(c.trim())).join('  |  '), 'code'));
       continue;
     }
     const h = /^\s*#{1,6}\s+(.*)$/.exec(l);
-    if (h) { out.push({ text: sanitize(inlineMd(h[1]!)), style: 'bold' }); continue; }
+    if (h) { out.push(styledLine(inlineMd(h[1]!), 'bold')); continue; }
     const q = /^\s*>\s?(.*)$/.exec(l);
-    if (q) { out.push({ text: sanitize(inlineMd(q[1]!)), style: 'quote' }); continue; }
+    if (q) { out.push(styledLine(inlineMd(q[1]!), 'quote')); continue; }
     const li = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(l);
     if (li) {
       const bullet = /\d/.test(li[2]!) ? li[2]! : '-';
-      out.push({ text: `${'  '.repeat(Math.min(3, Math.floor(li[1]!.length / 2)))}${bullet} ${sanitize(inlineMd(li[3]!))}`, style: 'body' });
+      out.push(styledLine(`${'  '.repeat(Math.min(3, Math.floor(li[1]!.length / 2)))}${bullet} ${inlineMd(li[3]!)}`, 'body'));
       continue;
     }
-    out.push({ text: sanitize(inlineMd(l.trim())), style: b.meta.kind === 'quote' ? 'quote' : 'body' });
+    out.push(styledLine(inlineMd(l.trim()), b.meta.kind === 'quote' ? 'quote' : 'body'));
   }
   while (out.length && out[out.length - 1]!.text === '') out.pop();
   return out;
 }
 
+/** Human title source: never a data-URL or raw mermaid header. */
+export function nodeTitleSource(b: Block): string {
+  if (typeof b.meta.title === 'string' && b.meta.title.trim()) return inlineMd(b.meta.title.trim());
+  if (b.type === 'drawing' || b.content.startsWith('data:image/')) return 'Drawing';
+  if (b.type === 'diagram') return 'Diagram';
+  if (b.type === 'table' && !b.content.trim()) return 'Table';
+  const t = (b.content.split('\n').find((l) => l.trim() && !l.trim().startsWith('data:image/')) ?? '').replace(/^#+\s*/, '');
+  return inlineMd(t);
+}
+
 export function nodeTitleOf(b: Block): string {
-  const t = typeof b.meta.title === 'string' && b.meta.title ? b.meta.title : (b.content.split('\n').find((l) => l.trim()) ?? '').replace(/^#+\s*/, '');
-  return sanitize(inlineMd(t)).slice(0, 90) || `(${b.type})`;
+  return sanitize(nodeTitleSource(b)).slice(0, 90) || `(${b.type})`;
+}
+
+export function nodeRawTitleOf(b: Block): string | undefined {
+  const src = nodeTitleSource(b);
+  return needsRichText(src) ? normalizeText(src).slice(0, 90) : undefined;
 }
 
 function kindInfo(b: Block) {
@@ -273,11 +306,21 @@ export function layoutPdf(
     const b = blocks[id]!;
     const k = kindInfo(b);
     const title = nodeTitleOf(b);
-    const lines = contentToLines(b);
+    const rawTitle = nodeRawTitleOf(b);
+    const hasImage = !!opts.imageAspect?.[id];
+    let lines = contentToLines(b);
+    // If a mermaid diagram failed to rasterise, print the source instead of an empty box.
+    if (b.type === 'diagram' && !hasImage && b.content.trim()) {
+      lines = b.content.split('\n').map((l) => styledLine(l, 'code'));
+    }
     // Don't repeat the title as the first body line (e.g. "# Atomic Habits").
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    if (lines[0] && norm(lines[0].text) === norm(title)) { lines.shift(); if (lines[0]?.text === '') lines.shift(); }
-    nodes[id] = { id, title, kindLabel: k.label, color: k.color, lines, refEdges: [], isImage: b.type === 'drawing' || b.type === 'diagram' };
+    const titleKey = rawTitle || title;
+    if (lines[0] && (norm(lines[0].text) === norm(title) || (lines[0].raw && norm(lines[0].raw) === norm(titleKey)))) {
+      lines.shift();
+      if (lines[0]?.text === '') lines.shift();
+    }
+    nodes[id] = { id, title, rawTitle, kindLabel: k.label, color: k.color, lines, refEdges: [], isImage: hasImage };
   }
   for (const c of connections) {
     if (!scope.has(c.sourceId) || !scope.has(c.targetId) || c.sourceId === c.targetId) continue;
@@ -302,8 +345,13 @@ export function layoutPdf(
     const inner = w - CARD_PAD * 2;
     const res: Line[] = [];
     for (const l of nodes[id]!.lines) {
-      if (l.text === '') { res.push(l); continue; }
-      measure.wrap(l.text, l.style === 'quote' ? inner - 3 : inner, l.style).forEach((t) => res.push({ text: t, style: l.style }));
+      if (l.text === '' && !l.raw) { res.push(l); continue; }
+      const src = l.raw || l.text;
+      measure.wrap(src, l.style === 'quote' ? inner - 3 : inner, l.style).forEach((t) => {
+        const piece: Line = { text: sanitize(t) || (l.raw ? ' ' : t), style: l.style };
+        if (l.raw && needsRichText(t)) piece.raw = t;
+        res.push(piece);
+      });
     }
     for (const r of nodes[id]!.refEdges) {
       const parts = measure.wrap(refText(r), inner, 'ref');
@@ -314,7 +362,7 @@ export function layoutPdf(
   };
   const lh = (s: LineStyle) => (s === 'body' || s === 'quote' ? measure.lineHeight('body') : measure.lineHeight(s));
   const linesH = (ls: Line[], a: number, b: number) => { let h = 0; for (let i = a; i < b; i++) h += ls[i]!.text === '' ? measure.lineHeight('body') * 0.5 : lh(ls[i]!.style); return h; };
-  const titleH = (id: string, w: number) => measure.wrap(nodes[id]!.title, w - CARD_PAD * 2, 'title').length * measure.lineHeight('title');
+  const titleH = (id: string, w: number) => measure.wrap(nodes[id]!.rawTitle || nodes[id]!.title, w - CARD_PAD * 2, 'title').length * measure.lineHeight('title');
   const headH = (id: string, w: number) => CARD_HEAD + titleH(id, w);
   const imageH = (id: string, w: number, maxH: number) => Math.min((opts.imageAspect?.[id] ?? 0.6) * (w - CARD_PAD * 2), maxH);
 
@@ -392,7 +440,7 @@ export function layoutPdf(
       if (h > remaining() + 1e-6 && img) { img = Math.max(5, img - (h - remaining())); h = head + img + 2 + linesH(ls, from, to) + CARD_PAD * 2; }
       const box: Box = { x: colX + indent, y, w, h };
       const frag: PlacedFragment = {
-        kind: 'node', nodeId: id, groupId, part, parts: 0, title: n.title, kindLabel: n.kindLabel, color: n.color, depth,
+        kind: 'node', nodeId: id, groupId, part, parts: 0, title: n.title, rawTitle: n.rawTitle, kindLabel: n.kindLabel, color: n.color, depth,
         from, to, lines: ls.slice(from, to), ...box,
       };
       if (img) frag.image = { aspect: opts.imageAspect?.[id] ?? 0.6, box: { x: box.x + CARD_PAD, y: box.y + head, w: w - CARD_PAD * 2, h: img } };

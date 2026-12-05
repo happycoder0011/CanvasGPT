@@ -5,7 +5,7 @@
  * Needs poppler-utils (pdfinfo, pdftotext, pdftoppm) for the PDF check.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
@@ -175,6 +175,15 @@ await page.waitForTimeout(500);
   check('PDF has multiple A4 portrait pages', pages >= 2 && Math.abs(Number(size[1]) - 595.28) < 2 && Math.abs(Number(size[2]) - 841.89) < 2, `${pages} pages, ${size?.[0]}`);
   check('PDF text is extractable', /Atomic Habits/.test(text) && /James Clear/.test(text) && /compound interest/.test(text) && /cue, craving/.test(text));
   check('PDF has page numbers and cross-references', new RegExp(`1\\s*/\\s*${pages}`).test(text) && /\((see p\.\d+|this page)\)/.test(text));
+
+  const bytes = statSync(SAMPLE_PDF).size;
+  check('PDF is a real file of a sensible size', bytes > 4000, String(bytes));
+  const imgList = execFileSync('pdfimages', ['-list', SAMPLE_PDF]).toString();
+  const imgCount = [...imgList.matchAll(/^\s+\d+\s+\d+\s+image/gm)].length;
+  check('PDF embeds the mermaid diagram as an image', imgCount >= 1, imgList.trim() || 'no images');
+  check('PDF does not dump drawing data URLs as text', !/data:image\//.test(text));
+  const pdfToast = await page.textContent('[data-testid=agent-status]');
+  check('success toast after PDF export', /Exported .+\.pdf/.test(pdfToast ?? ''), pdfToast);
   execFileSync('pdftoppm', ['-png', '-r', '60', SAMPLE_PDF, join(OUT, 'pdf-page')]);
   // Landscape variant: page count only.
   await page.click('[aria-label=Export]');

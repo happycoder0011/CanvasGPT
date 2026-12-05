@@ -1,6 +1,8 @@
 import { jsPDF } from 'jspdf';
 import type { Block, Connection } from '@/types';
-import { CARD_HEAD, layoutPdf, refLabel, sanitize, type Box, type Line, type LineStyle, type Measurer, type Orientation, type PdfLayout, type PlacedFragment } from './paginate';
+import { CARD_HEAD, layoutPdf, needsRichText, refLabel, sanitize, type Box, type Line, type LineStyle, type Measurer, type Orientation, type PdfLayout, type PlacedFragment } from './paginate';
+import { sizeSvgForPng, svgDimensions } from './svgPng';
+import { canvasWrap, rasterizeLine } from './richText';
 
 /**
  * jsPDF renderer: real, selectable vector text in the standard Helvetica /
@@ -41,6 +43,11 @@ function setFont(doc: jsPDF, s: Style) {
 export function jsPdfMeasurer(doc: jsPDF): Measurer {
   return {
     wrap(text, widthMm, style) {
+      if (needsRichText(text)) {
+        const st = style === 'title' || style === 'bold' ? 'bold' as const
+          : style === 'quote' || style === 'ref' ? 'italic' as const : 'normal' as const;
+        return canvasWrap(text, Math.max(widthMm, 5), FONT[style].size, st);
+      }
       setFont(doc, style);
       const lines = doc.splitTextToSize(text, Math.max(widthMm, 5)) as string[];
       return lines.length ? lines : [''];
@@ -61,21 +68,31 @@ function hex(c: string): [number, number, number] {
 export interface ImageAsset { dataUrl: string; aspect: number }
 
 async function svgToPng(svg: string, scale = 2): Promise<ImageAsset | null> {
-  const vb = /viewBox="([\d.\s-]+)"/.exec(svg)?.[1]?.split(/\s+/).map(Number);
-  let w = vb ? vb[2]! : Number(/width="([\d.]+)/.exec(svg)?.[1] ?? 600);
-  let h = vb ? vb[3]! : Number(/height="([\d.]+)/.exec(svg)?.[1] ?? 400);
-  if (!w || !h) { w = 600; h = 400; }
-  const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/<svg /, `<svg width="${w}" height="${h}" `))}`;
-  const img = new Image();
-  await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('svg load failed')); img.src = src; });
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(w * scale);
-  canvas.height = Math.ceil(h * scale);
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  try { return { dataUrl: canvas.toDataURL('image/png'), aspect: h / w }; } catch { return null; }
+  const { w, h } = svgDimensions(svg);
+  const sized = sizeSvgForPng(svg, w, h);
+  const blob = new Blob([sized], { type: 'image/svg+xml;charset=utf-8' });
+  const src = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('svg load failed')); img.src = src; });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(w * scale));
+    canvas.height = Math.max(1, Math.ceil(h * scale));
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    try { return { dataUrl: canvas.toDataURL('image/png'), aspect: h / w }; } catch { return null; }
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(message)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
 }
 
 async function imageAspect(dataUrl: string): Promise<number> {
@@ -91,12 +108,16 @@ export async function prepareImages(blocks: Block[]): Promise<Record<string, Ima
   if (diagrams.length) {
     const mermaid = (await import('mermaid')).default;
     mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict', htmlLabels: false, flowchart: { htmlLabels: false } });
-    for (const b of diagrams) {
+    for (const [i, b] of diagrams.entries()) {
       try {
-        const { svg } = await mermaid.render(`pdf-mmd-${b.id.replace(/[^\w]/g, '')}`, b.content);
-        const png = await svgToPng(svg);
+        const { svg } = await withTimeout(
+          mermaid.render(`pdf-mmd-${i}-${b.id.replace(/[^\w]/g, '') || 'd'}`, b.content),
+          8000,
+          'mermaid render timed out',
+        );
+        const png = await withTimeout(svgToPng(svg), 5000, 'diagram raster timed out');
         if (png) out[b.id] = png;
-      } catch { /* invalid diagram: falls back to its source text */ }
+      } catch { /* invalid or unloadable diagram: falls back to its source text */ }
     }
     // Restore the app's dark theme for on-canvas diagrams.
     mermaid.initialize({ startOnLoad: false, theme: 'dark', htmlLabels: true, flowchart: { htmlLabels: true } });
@@ -108,6 +129,19 @@ export async function prepareImages(blocks: Block[]): Promise<Record<string, Ima
 }
 
 // ─────────────────────────── drawing ───────────────────────────
+
+function drawStyledText(doc: jsPDF, text: string, style: Style, x: number, top: number, widthMm: number, heightMm: number) {
+  const f = FONT[style];
+  const rich = needsRichText(text);
+  if (rich) {
+    const png = rasterizeLine(text, widthMm, heightMm, f.size, f.color, f.style);
+    if (png) {
+      try { doc.addImage(png, 'PNG', x, top + 0.2, widthMm, heightMm - 0.2, undefined, 'FAST'); return; } catch { /* fall through */ }
+    }
+  }
+  setFont(doc, style);
+  doc.text(sanitize(text), x, top + heightMm * 0.78);
+}
 
 function drawCard(doc: jsPDF, layout: PdfLayout, f: PlacedFragment, pageNo: number, images: Record<string, ImageAsset>) {
   const [r, g, b] = hex(f.color);
@@ -121,10 +155,13 @@ function drawCard(doc: jsPDF, layout: PdfLayout, f: PlacedFragment, pageNo: numb
   setFont(doc, 'kind');
   doc.setTextColor(r, g, b);
   doc.text(sanitize(f.kindLabel.toUpperCase()) + (f.part > 0 ? '  (CONTINUED)' : f.parts > 1 ? `  (1/${f.parts})` : ''), f.x + pad + 0.6, f.y + 4.4);
-  setFont(doc, 'title');
-  const titleLines = f.part === 0 ? (doc.splitTextToSize(f.title, f.w - pad * 2) as string[]) : [];
   const titleLH = lineHeightOf('title');
-  titleLines.forEach((t, i) => doc.text(t, f.x + pad + 0.6, f.y + 6.3 + (i + 0.8) * titleLH));
+  const titleSrc = (f.part === 0) ? (f.rawTitle || f.title) : '';
+  const titleLines = titleSrc ? jsPdfMeasurer(doc).wrap(titleSrc, f.w - pad * 2, 'title') : [];
+  titleLines.forEach((t, i) => {
+    const ty = f.y + 6.3 + i * titleLH;
+    drawStyledText(doc, t, 'title', f.x + pad + 0.6, ty, f.w - pad * 2, titleLH);
+  });
   let y = f.y + CARD_HEAD + titleLines.length * titleLH; // mirrors paginate's head height
   if (f.image) {
     const img = images[f.nodeId];
@@ -148,8 +185,8 @@ function drawCard(doc: jsPDF, layout: PdfLayout, f: PlacedFragment, pageNo: numb
       doc.setFillColor(r, g, b);
       doc.rect(f.x + pad + 0.4, y + 0.6, 0.6, h - 0.6, 'F');
     }
-    const text = st === 'ref' ? refLabel(layout, line as Line, pageNo) : line.text;
-    doc.text(text, f.x + pad + 0.6 + (st === 'quote' ? 3 : 0), y + h * 0.78);
+    const text = st === 'ref' ? refLabel(layout, line as Line, pageNo) : (line.raw || line.text);
+    drawStyledText(doc, text, st === 'quote' ? 'quote' : st, f.x + pad + 0.6 + (st === 'quote' ? 3 : 0), y, f.w - pad * 2 - (st === 'quote' ? 3 : 0), h);
     y += h;
   }
 }
@@ -214,12 +251,8 @@ export function renderPdf(input: RenderInput): { doc: jsPDF; layout: PdfLayout }
   const doc = new jsPDF({ orientation: o.orientation, unit: 'mm', format: 'a4', compress: true });
   const images = input.images ?? {};
   const imageAspect: Record<string, number> = {};
-  // Prefer a rendered image's aspect; otherwise use the block's stored size.
-  for (const b of Object.values(input.blocks)) {
-    if ((b.type === 'drawing' || b.type === 'diagram') && b.size.width > 0) {
-      imageAspect[b.id] = b.size.height / b.size.width;
-    }
-  }
+  // Only real rasters: a missing mermaid/drawing PNG should fall back to source
+  // text (or a title), not reserve a large empty box.
   Object.entries(images).forEach(([k, v]) => { imageAspect[k] = v.aspect; });
   const title = input.book.title || input.canvasName || 'Canvas';
   const layout = layoutPdf(input.blocks, input.connections, input.scopeIds, jsPdfMeasurer(doc),

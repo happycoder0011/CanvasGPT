@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileText, Loader2, X } from 'lucide-react';
 import { useUIStore } from '@/stores/ui.store';
 import { useCanvasStore } from '@/stores/canvas.store';
@@ -19,14 +19,22 @@ function Body() {
   const close = () => useUIStore.getState().setPdfDialogOpen(false);
   const seg = (active: boolean) => cn('flex-1 px-3 py-1.5 rounded-lg text-xs border', active ? 'border-canvas-accent/60 bg-canvas-accent/10 text-canvas-text' : 'border-canvas-border text-canvas-muted hover:text-canvas-text');
 
+  // Preload the jsPDF chunk while the dialog is open so the click does less work.
+  useEffect(() => { void import('@/lib/pdf/render'); }, []);
+
   const run = async () => {
     setBusy(true);
     try {
       const r = await exportPdf(o);
-      useUIStore.getState().toast(`Exported ${r.filename} (${r.pages} page${r.pages === 1 ? '' : 's'})`, 'success');
+      useUIStore.getState().toast(
+        `Exported ${r.filename} (${r.pages} page${r.pages === 1 ? '' : 's'})`,
+        'success',
+        8000,
+        { label: 'Save PDF', run: r.retryDownload },
+      );
       close();
     } catch (e) {
-      useUIStore.getState().toast(`PDF export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);
+      useUIStore.getState().toast(`PDF export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
     } finally {
       setBusy(false);
     }
