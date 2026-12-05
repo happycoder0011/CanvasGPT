@@ -34,8 +34,9 @@ The only input is the floating bar at the bottom centre. There is no chat panel.
 - `Book: Atomic Habits by James Clear` sets the book root. `Chapter 3` or `Ch 3: …` moves the reading cursor. Title-case chapter names and `Chapter N: Short Title` are treated as chapters.
 - Commands start with `/` (or a verb such as *summarise*, *tidy*, *connect*). `? question` asks the agent; long answers become nodes.
 - **Dictation** — The mic button runs a session: pause, or say "next note", to commit each note. Interim text shows in the bar while you talk. The button is hidden in browsers without the Web Speech API (for example Firefox).
-- **Grok** — Open Settings (the gear in the toolbar) → *Map agent · xAI Grok*, paste your `xai-…` key, and optionally change the model (default `grok-4.7`). The key stays in this browser's localStorage. Requests go through the `/api/agent/chat` proxy (Express in dev, a Pages Function in production), which can also use an `XAI_API_KEY` environment variable. Never put a key in the repo or in chat.
-- **Offline fallback** — Without a key, or if a request fails, a rules engine on the same tool path classifies, places, merges, tidies and summarises. It cannot answer questions or run free-form commands, and the wording is weaker than Grok's.
+- **Key-gated input** — The bar stays locked until an AI key is set. The placeholder reads "Add an AI key to start", and an **Add key** button opens Settings. A **continue without AI** link enables the offline rules and shows an **Offline mode** badge. A rejected key shows a **Fix key** prompt.
+- **Grok** — **Add key** (or the gear in the toolbar) opens Settings on *Map agent · xAI Grok*. Paste your `xai-…` key, and optionally change the model (default `grok-4.7`). The key stays in this browser's localStorage and the bar unlocks as soon as you save. Requests go through the `/api/agent/chat` proxy (Express in dev, a Pages Function in production), which can also use an `XAI_API_KEY` environment variable — if the server already has a key, the bar unlocks on its own. Never put a key in the repo or in chat.
+- **Offline rules** — Choosing continue without AI runs a rules engine on the same tool path. It classifies, places, merges, tidies and summarises. It cannot answer questions or run free-form commands, and the wording is weaker than Grok's. The choice is remembered in this browser.
 
 Design, research and limits: [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md).
 
@@ -139,7 +140,6 @@ Or `npm run deploy`, which runs those two steps. Optional Pages secrets, set wit
 - **Multi-provider models** for the map agent — OpenAI, Claude, Gemini, Groq, OpenRouter, Ollama, or a custom OpenAI-compatible endpoint, in addition to Grok.
 - **A dictation queue** — the input clears as soon as you press Enter, so you can keep stacking notes while earlier ones are processed, with visible status and retry.
 - **Multi-select with a marquee** — a rectangle lasso on empty canvas, and dragging a whole selection together.
-- **A key-gated input** — the bar stays disabled until a model key is saved, with a short path into Settings.
 - **Drag and performance improvements** — hover-to-drag (no need to grab the header first) and a smoother canvas when there are many notes.
 
 ## Feedback
