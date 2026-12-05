@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { buildForest, layoutForest, overlaps, placeChild } from './layout';
+import { buildForest, GAP_MAIN, layoutForest, overlaps, placeChild } from './layout';
+import { COLLAPSED_HEIGHT, visualRect } from './collapse';
 import { useCanvasStore } from '@/stores/canvas.store';
 import type { Block, Connection } from '@/types';
 
@@ -7,7 +8,7 @@ function block(id: string, x = 0, y = 0, w = 200, h = 100): Block {
   return { id, type: 'text', position: { x, y }, size: { width: w, height: h }, content: id, meta: {}, createdAt: 0, updatedAt: 0 };
 }
 const edge = (s: string, t: string, relation?: Connection['relation']): Connection => ({ id: `${s}-${t}`, sourceId: s, targetId: t, relation });
-const rect = (b: Block, p = b.position) => ({ x: p.x, y: p.y, width: b.size.width, height: b.size.height });
+const rect = (b: Block, p = b.position) => visualRect({ ...b, position: p });
 
 describe('placeChild', () => {
   it('puts the first right-side child level with the source, to its right', () => {
@@ -131,5 +132,29 @@ describe('store: + handle children', () => {
     expect(Object.keys(useCanvasStore.getState().blocks)).toHaveLength(2);
     expect(useCanvasStore.getState().undo()).toBe('agent turn');
     expect(Object.keys(useCanvasStore.getState().blocks)).toHaveLength(1);
+  });
+});
+
+describe('layout uses collapsed height and does not uncollapse', () => {
+  it('placeChild below a collapsed source sits under the strip, not the stored height', () => {
+    const src = { ...block('s', 0, 0, 200, 200), collapsed: true };
+    const p = placeChild(src, 'bottom', [], { width: 200, height: 100 });
+    expect(p.y).toBe(COLLAPSED_HEIGHT + GAP_MAIN);
+    expect(src.collapsed).toBe(true);
+    expect(src.size.height).toBe(200);
+  });
+
+  it('layoutForest packs a collapsed node using the strip height', () => {
+    const blocks = {
+      a: { ...block('a', 0, 0, 200, 200), collapsed: true },
+      b: block('b', 0, 300, 200, 100),
+    };
+    const pos = layoutForest(blocks, [edge('a', 'b', 'contains')], 'TB');
+    expect(pos.a).toBeTruthy();
+    expect(pos.b).toBeTruthy();
+    // b starts after a's visual height + gap, not after 200
+    expect(pos.b!.y).toBe(pos.a!.y + COLLAPSED_HEIGHT + GAP_MAIN);
+    expect(blocks.a.collapsed).toBe(true);
+    expect(blocks.a.size.height).toBe(200);
   });
 });

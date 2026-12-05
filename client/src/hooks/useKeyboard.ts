@@ -150,6 +150,21 @@ export function useKeyboard() {
         return;
       }
 
+      // Cmd/Ctrl+. — Collapse or expand selected blocks
+      if (meta && e.key === '.') {
+        e.preventDefault();
+        const ids = store.selectedBlockIds.filter((id) => store.blocks[id]);
+        if (!ids.length) return;
+        const collapsing = ids.some((id) => !store.blocks[id]!.collapsed);
+        store.pushSnapshot(collapsing ? 'Collapse block' : 'Expand block');
+        ids.forEach((id) => {
+          const b = store.blocks[id];
+          if (!b) return;
+          if (collapsing ? !b.collapsed : b.collapsed) store.toggleCollapsed(id, { undoable: false });
+        });
+        return;
+      }
+
       if (meta) return;
 
       // Hold Space to pan

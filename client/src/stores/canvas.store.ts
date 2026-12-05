@@ -67,6 +67,7 @@ interface CanvasState {
   setDragging: (isDragging: boolean, offset?: Position) => void;
   moveBlock: (id: string, position: Position) => void;
   resizeBlock: (id: string, size: Size, position?: Position) => void;
+  toggleCollapsed: (id: string, opts?: { undoable?: boolean }) => boolean;
 
   bringToFront: (id: string) => void;
   sendToBack: (id: string) => void;
@@ -307,6 +308,7 @@ export const useCanvasStore = create<CanvasState>()(
         if (newBlock) {
           newBlock.size = { ...block.size };
           newBlock.meta = { ...block.meta };
+          newBlock.collapsed = block.collapsed;
         }
       });
 
@@ -428,6 +430,21 @@ export const useCanvasStore = create<CanvasState>()(
           block.updatedAt = Date.now();
         }
       }),
+
+    toggleCollapsed: (id, opts) => {
+      const block = get().blocks[id];
+      if (!block) return false;
+      const next = !block.collapsed;
+      if (opts?.undoable !== false) get().pushSnapshot(next ? 'Collapse block' : 'Expand block');
+      set((state) => {
+        const b = state.blocks[id];
+        if (b) {
+          b.collapsed = next;
+          b.updatedAt = Date.now();
+        }
+      });
+      return next;
+    },
 
     bringToFront: (id) =>
       set((state) => {

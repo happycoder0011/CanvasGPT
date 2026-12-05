@@ -10,6 +10,7 @@ import {
   type ResizeHandle,
 } from '@/lib/resize';
 import type { Block, Position, Size } from '@/types';
+import { isCollapsed } from '@/lib/collapse';
 import { cn } from '@/lib/utils';
 
 /**
@@ -39,6 +40,7 @@ interface DragStart {
 }
 
 function autoFit(block: Block) {
+  if (isCollapsed(block)) return;
   const el = document.querySelector<HTMLElement>(`[data-block-id="${block.id}"]`);
   if (!el) return;
   const min = minSizeFor(block.type);
@@ -101,7 +103,7 @@ export function ResizeHandles({ block, selected }: { block: Block; selected: boo
 
   return (
     <>
-      {RESIZE_HANDLES.map((handle) => (
+      {RESIZE_HANDLES.filter((handle) => !isCollapsed(block) || handle === 'e' || handle === 'w').map((handle) => (
         <div
           key={handle}
           role="slider"

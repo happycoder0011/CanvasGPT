@@ -129,3 +129,32 @@ describe('canvas file', () => {
     expect(defaultFilename(undefined, 'selection', d)).toBe('canvas-selection-2026-12-05.canvasgpt.json');
   });
 });
+
+describe('collapsed field', () => {
+  it('round-trips collapsed: true and treats a missing field as expanded', () => {
+    const id = S().addBlock('text', { x: 10, y: 20 }, 'First line\nMore', { size: { width: 240, height: 160 } });
+    S().toggleCollapsed(id, { undoable: false });
+    expect(S().blocks[id]!.collapsed).toBe(true);
+    const text = serializeFile(buildCanvasFile(S()));
+    expect(text).toMatch(/"collapsed": true/);
+    S().resetCanvas();
+    const parsed = parseCanvasFile(text);
+    expect(parsed.ok).toBe(true);
+    applyReplace((parsed as { file: CanvasFile }).file);
+    const b = Object.values(S().blocks)[0]!;
+    expect(b.collapsed).toBe(true);
+    expect(b.size).toEqual({ width: 240, height: 160 });
+    expect(b.position).toEqual({ x: 10, y: 20 });
+
+    // A file written before this field still imports, and the block is expanded.
+    const legacy = JSON.parse(text);
+    const bid = Object.keys(legacy.canvas.blocks)[0]!;
+    delete legacy.canvas.blocks[bid].collapsed;
+    S().resetCanvas();
+    const again = parseCanvasFile(JSON.stringify(legacy));
+    expect(again.ok).toBe(true);
+    applyReplace((again as { file: CanvasFile }).file);
+    expect(Object.values(S().blocks)[0]!.collapsed).toBeFalsy();
+    expect(Object.values(S().blocks)[0]!.size).toEqual({ width: 240, height: 160 });
+  });
+});

@@ -26,6 +26,8 @@ export interface Block {
   size: Size;
   content: string;
   meta: Record<string, unknown>;
+  /** When true, the block draws as a title-bar strip; size.height is the expanded height. */
+  collapsed?: boolean;
   createdAt: number;
   updatedAt: number;
 }

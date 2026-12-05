@@ -107,3 +107,28 @@ describe('resizeBlock', () => {
     expect(b.position).toEqual({ x: 10, y: 20 });
   });
 });
+
+describe('toggleCollapsed', () => {
+  beforeEach(() => useCanvasStore.getState().resetCanvas());
+
+  it('collapses and expands without changing the stored size or position, and is undoable', () => {
+    const id = useCanvasStore.getState().addBlock('note', { x: 40, y: 80 }, 'Hello world', { size: { width: 240, height: 180 } });
+    const before = structuredClone(useCanvasStore.getState().blocks[id]!);
+    expect(before.collapsed).toBeFalsy();
+    expect(useCanvasStore.getState().toggleCollapsed(id)).toBe(true);
+    let b = useCanvasStore.getState().blocks[id]!;
+    expect(b.collapsed).toBe(true);
+    expect(b.size).toEqual(before.size);
+    expect(b.position).toEqual(before.position);
+    expect(useCanvasStore.getState().toggleCollapsed(id)).toBe(false);
+    b = useCanvasStore.getState().blocks[id]!;
+    expect(b.collapsed).toBe(false);
+    expect(b.size).toEqual(before.size);
+    expect(useCanvasStore.getState().undo()).toMatch(/Expand/);
+    expect(useCanvasStore.getState().blocks[id]!.collapsed).toBe(true);
+    expect(useCanvasStore.getState().blocks[id]!.size).toEqual(before.size);
+    expect(useCanvasStore.getState().undo()).toMatch(/Collapse/);
+    expect(useCanvasStore.getState().blocks[id]!.collapsed).toBeFalsy();
+    expect(useCanvasStore.getState().blocks[id]!.size).toEqual(before.size);
+  });
+});

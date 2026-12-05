@@ -50,6 +50,7 @@ const blockSchema = z.object({
   size: z.object({ width: finite.positive(), height: finite.positive() }),
   content: z.string(),
   meta: z.record(z.unknown()),
+  collapsed: z.boolean().optional(),
   createdAt: finite,
   updatedAt: finite,
 }).passthrough();

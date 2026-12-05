@@ -11,8 +11,10 @@ import type { Block, Position } from '@/types';
 import { GripHorizontal, X } from 'lucide-react';
 import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
 import { ResizeHandles } from '@/components/canvas/ResizeHandles';
+import { CollapseToggle } from '@/components/canvas/CollapseToggle';
 import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
+import { collapseLabel, isCollapsed, visualSize } from '@/lib/collapse';
 
 interface BlockRendererProps {
   block: Block;
@@ -33,6 +35,8 @@ export function BlockRenderer({ block }: BlockRendererProps) {
   const kind = isNoteKind(block.meta.kind) ? block.meta.kind : null;
   const kindMeta = kind ? KIND_META[kind] : null;
   const title = typeof block.meta.title === 'string' ? block.meta.title : '';
+  const collapsed = isCollapsed(block);
+  const label = collapseLabel(block);
   const dragStart = useRef<{ mouse: Position; block: Position } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
@@ -144,49 +148,68 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       style={{
         left: block.position.x,
         top: block.position.y,
-        width: block.size.width,
-        height: block.size.height,
+        width: visualSize(block).width,
+        height: visualSize(block).height,
         ...(kindMeta ? { borderColor: `${kindMeta.color}88`, borderLeftWidth: 3, borderLeftColor: kindMeta.color } : {}),
       }}
       data-kind={kind ?? undefined}
+      data-collapsed={collapsed ? "true" : undefined}
     >
       {/* ── Drag handle header ── */}
       <div
         data-block-header="true"
-        className="flex items-center gap-1.5 px-2 py-1 border-b border-canvas-border/30 cursor-grab active:cursor-grabbing select-none shrink-0"
+        className={cn(
+          'flex items-center gap-1.5 px-2 py-1 cursor-grab active:cursor-grabbing select-none shrink-0 min-w-0',
+          !collapsed && 'border-b border-canvas-border/30',
+          collapsed && 'flex-1 pr-7',
+        )}
         onPointerDown={handleDragPointerDown}
         onPointerMove={handleDragPointerMove}
         onPointerUp={handleDragPointerUp}
+        onDoubleClick={(e) => {
+          if (!collapsed) return;
+          e.preventDefault();
+          e.stopPropagation();
+          useCanvasStore.getState().toggleCollapsed(block.id);
+        }}
       >
         <GripHorizontal className="w-3 h-3 text-canvas-muted/50" />
         {kindMeta ? (
           <>
-            <span className="text-[11px] leading-none" style={{ color: kindMeta.color }}>{kindMeta.glyph}</span>
-            <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: kindMeta.color }}>
+            <span className="text-[11px] leading-none shrink-0" style={{ color: kindMeta.color }}>{kindMeta.glyph}</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider shrink-0" style={{ color: kindMeta.color }}>
               {kindMeta.label}
             </span>
-            {title && (
-              <span className="text-[10px] text-canvas-text/80 truncate min-w-0" title={title}>· {title}</span>
+            {(title || collapsed) && (
+              <span className="text-[10px] text-canvas-text/80 truncate min-w-0" title={label}>· {label}</span>
             )}
           </>
         ) : (
-          <span className="text-[10px] font-mono text-canvas-muted uppercase tracking-wider">
-            {block.type}
-          </span>
+          <>
+            <span className="text-[10px] font-mono text-canvas-muted uppercase tracking-wider shrink-0">
+              {block.type}
+            </span>
+            {collapsed && (
+              <span className="text-[11px] text-canvas-text truncate min-w-0" title={label}>· {label}</span>
+            )}
+          </>
         )}
       </div>
 
-      {/* ── Content area — fully interactive ── */}
-      <div
-        data-block-content="true"
-        className="flex-1 overflow-auto p-3 no-scrollbar min-h-0"
-        onPointerDown={handleContentPointerDown}
-      >
-        {renderContent()}
-      </div>
+      {/* ── Content area — hidden while collapsed; overflow scrolls rather than spilling ── */}
+      {!collapsed && (
+        <div
+          data-block-content="true"
+          className="flex-1 overflow-auto p-3 no-scrollbar min-h-0"
+          onPointerDown={handleContentPointerDown}
+        >
+          {renderContent()}
+        </div>
+      )}
 
       <ConnectorHandles block={block} />
       <ResizeHandles block={block} selected={isSelected} />
+      <CollapseToggle block={block} selected={isSelected} />
 
       {/* ── Delete badge: fully outside the top-right corner, clear of the NE resize handle ── */}
       <button

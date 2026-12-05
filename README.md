@@ -18,6 +18,7 @@ An AI-powered brainstorming canvas with inline editing. Think Cursor + Notion AI
 - **Mermaid Diagrams** — Write mermaid syntax, see rendered flowcharts/sequence diagrams
 - **Interactive Tables** — Editable grid with add/remove rows & columns
 - **Drawing Canvas** — Freehand drawing with color picker and stroke width
+- **Collapse** — A chevron in the bottom-right corner (hover, or always when collapsed) shrinks a block to a title-bar strip; the stored size is restored on expand. Shortcut: Cmd/Ctrl+.
 - **Resize** — Drag any edge or corner (shown on hover and when selected). Shift keeps the aspect ratio, Alt resizes from the centre, double-click a handle to fit the height to the content. Size is saved with the canvas and included in export.
 - **Multi-select** — Shift+click to select multiple blocks
 - **Dual AI Providers** — Free (Gemini 2.5 Flash) or Pro (Claude with your own key)

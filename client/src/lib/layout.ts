@@ -1,4 +1,5 @@
 import type { Block, Connection, Position, Size } from '@/types';
+import { visualRect, visualSize } from '@/lib/collapse';
 
 export type HandleSide = 'right' | 'bottom';
 export type LayoutDirection = 'LR' | 'TB';
@@ -9,7 +10,7 @@ export const GAP_CROSS = 28;  // gap between siblings
 interface Rect { x: number; y: number; width: number; height: number }
 
 function rectOf(b: Block): Rect {
-  return { x: b.position.x, y: b.position.y, width: b.size.width, height: b.size.height };
+  return visualRect(b);
 }
 
 export function overlaps(a: Rect, b: Rect, pad = 12): boolean {
@@ -30,16 +31,17 @@ export function placeChild(
   others: Block[] = [],
 ): Position {
   let pos: Position;
+  const src = visualSize(source);
   if (side === 'right') {
-    const x = source.position.x + source.size.width + GAP_MAIN;
-    const below = siblings.filter((s) => s.position.x >= source.position.x + source.size.width);
+    const x = source.position.x + src.width + GAP_MAIN;
+    const below = siblings.filter((s) => s.position.x >= source.position.x + src.width);
     const y = below.length
-      ? Math.max(...below.map((s) => s.position.y + s.size.height)) + GAP_CROSS
+      ? Math.max(...below.map((s) => s.position.y + visualSize(s).height)) + GAP_CROSS
       : source.position.y;
     pos = { x, y };
   } else {
-    const y = source.position.y + source.size.height + GAP_MAIN;
-    const after = siblings.filter((s) => s.position.y >= source.position.y + source.size.height);
+    const y = source.position.y + src.height + GAP_MAIN;
+    const after = siblings.filter((s) => s.position.y >= source.position.y + src.height);
     const x = after.length
       ? Math.max(...after.map((s) => s.position.x + s.size.width)) + GAP_CROSS
       : source.position.x;
@@ -111,8 +113,8 @@ export function layoutForest(
   const result: Record<string, Position> = {};
   if (useRoots.length === 0) return result;
 
-  const main = (b: Block) => (direction === 'LR' ? b.size.width : b.size.height);
-  const cross = (b: Block) => (direction === 'LR' ? b.size.height : b.size.width);
+  const main = (b: Block) => { const s = visualSize(b); return direction === 'LR' ? s.width : s.height; };
+  const cross = (b: Block) => { const s = visualSize(b); return direction === 'LR' ? s.height : s.width; };
 
   // depth → max main-axis size, for column alignment
   const depthOf = new Map<string, number>();

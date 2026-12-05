@@ -36,3 +36,4 @@ Invariants, unit-tested (including 40 random maps per run): no two boxes overlap
 - **Mermaid** diagrams are rendered to PNG (SVG → canvas, with `htmlLabels: false`) at 2× scale. They look sharp but aren't vector, and their labels can't be selected. A diagram that fails to render falls back to its source text.
 - Canvas images are embedded at their natural aspect ratio, shrunk to fit the column. Remote images blocked by CORS are skipped.
 - Free-form canvas positions are not kept: the PDF is a document re-layout, not a screenshot of the canvas.
+- Collapsed blocks are printed expanded: the PDF uses the full stored content (and ignores the on-canvas title-bar strip).

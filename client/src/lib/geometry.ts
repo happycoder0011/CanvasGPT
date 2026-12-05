@@ -1,4 +1,5 @@
 import type { Block, CanvasViewport, Position, Size } from '@/types';
+import { visualSize } from '@/lib/collapse';
 
 /** Canvas-space point at the centre of the current screen viewport. */
 export function viewportCenter(
@@ -36,9 +37,10 @@ export function staggerPosition(
 }
 
 export function blockCenter(block: Block): Position {
+  const s = visualSize(block);
   return {
-    x: block.position.x + block.size.width / 2,
-    y: block.position.y + block.size.height / 2,
+    x: block.position.x + s.width / 2,
+    y: block.position.y + s.height / 2,
   };
 }
 
@@ -49,8 +51,9 @@ export function borderPoint(block: Block, toward: Position): Position {
   const dy = toward.y - c.y;
   if (dx === 0 && dy === 0) return c;
 
-  const hw = block.size.width / 2;
-  const hh = block.size.height / 2;
+  const s = visualSize(block);
+  const hw = s.width / 2;
+  const hh = s.height / 2;
   const sx = Math.abs(dx) < 1e-6 ? Infinity : hw / Math.abs(dx);
   const sy = Math.abs(dy) < 1e-6 ? Infinity : hh / Math.abs(dy);
   const scale = Math.min(sx, sy);
