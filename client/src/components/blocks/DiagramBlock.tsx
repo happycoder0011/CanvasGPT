@@ -63,6 +63,7 @@ function fitSvg(svg: string): string {
 export function DiagramBlock({ block, onChange, isSelected, isEditing = false }: DiagramBlockProps) {
   const [editing, setEditing] = useState(false);
   const dismissedRef = useRef(false);
+  const wasEditingRef = useRef(false);
   const source = block.content.trim();
   const [svg, setSvg] = useState<string>(() => svgCache.get(source) ?? '');
   const [error, setError] = useState<string>('');
@@ -70,6 +71,10 @@ export function DiagramBlock({ block, onChange, isSelected, isEditing = false }:
 
   // A click on the preview (parent edit mode) opens the source editor; Esc / deselect closes it.
   useLayoutEffect(() => {
+    // The parent (ui store) owns edit mode: when it leaves edit mode (Esc, click away), close the editor too.
+    const left = wasEditingRef.current && !isEditing;
+    wasEditingRef.current = isEditing;
+    if (left) { setEditing(false); return; }
     if (!isSelected) { dismissedRef.current = false; setEditing(false); return; }
     if (!isEditing) dismissedRef.current = false;
     if (isEditing && !dismissedRef.current) setEditing(true);

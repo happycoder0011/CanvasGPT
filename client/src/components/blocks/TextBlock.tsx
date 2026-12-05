@@ -13,10 +13,15 @@ export function TextBlock({ block, onChange, isSelected, isEditing = false }: Te
   const [editing, setEditing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dismissedRef = useRef(false);
+  const wasEditingRef = useRef(false);
   const openedAtRef = useRef(0);
 
   // Enter edit on single-click (parent sets isEditing) or when selected+already editing.
   useLayoutEffect(() => {
+    // The parent (ui store) owns edit mode: when it leaves edit mode (Esc, click away), close the editor too.
+    const left = wasEditingRef.current && !isEditing;
+    wasEditingRef.current = isEditing;
+    if (left) { setEditing(false); return; }
     if (!isSelected) {
       dismissedRef.current = false;
       setEditing(false);
