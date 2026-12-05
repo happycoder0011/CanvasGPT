@@ -9,7 +9,7 @@
  * Shift + mouse wheel                            pan horizontally
  * Drag on empty canvas                           pan (grab / grabbing cursor)
  * Space + drag, middle-button drag, Hand tool    pan from anywhere, even over nodes
- * Shift + drag on empty canvas                   left free (marquee select)
+ * Shift + drag on empty canvas                   marquee select (see lib/marquee.ts)
  * One finger on empty canvas / two-finger pinch  pan / zoom + pan (touch)
  * Cmd|Ctrl  +  /  -  /  0                        zoom in / out / reset to 100% (animated)
  * Shift+1 / Shift+2                              fit all / zoom to selection (animated)
@@ -20,6 +20,7 @@
  * Node press / drag / click / edit lives in components/blocks/BlockRenderer.tsx and lib/drag.ts;
  * everything that moves the camera goes through here. Zoom is clamped to 10%–400%.
  */
+import { beginMarquee } from '@/lib/marquee';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useUIStore } from '@/stores/ui.store';
 import { visualRect } from '@/lib/collapse';
@@ -93,6 +94,7 @@ export const cameraActions = {
   },
 };
 
+let lastNudgeAt = 0;
 const isTextTarget = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
@@ -244,7 +246,13 @@ export function attachCamera(el: HTMLElement): () => void {
       beginPan(e, 0);
       return;
     }
-    if (e.button !== 0 || e.shiftKey || onBlock || onEdge) return; // shift+drag on empty space is reserved for marquee
+    if (e.button !== 0 || onBlock || onEdge) return;
+    // Shift + drag on empty canvas (or any plain drag in the toolbar's Marquee mode) draws a selection rectangle.
+    if (e.pointerType !== 'touch' && (e.shiftKey || useUIStore.getState().marqueeMode)) {
+      e.preventDefault();
+      beginMarquee(e, el, e.shiftKey);
+      return;
+    }
     if (e.pointerType === 'touch' && touches.size > 1) return;
     beginPan(e, e.pointerType === 'touch' ? 6 : 3);
   }, true);
@@ -286,10 +294,16 @@ export function attachCamera(el: HTMLElement): () => void {
     const ids = s.selectedBlockIds.filter((id) => s.blocks[id]);
     if (ids.length) {
       const step = e.shiftKey ? 50 : 10;
+      // Holding an arrow key is one undo step: keep extending the 'Nudge' snapshot while presses are < 1 s apart.
+      const now = Date.now();
+      if (now - lastNudgeAt > 1000) s.pushSnapshot(ids.length > 1 ? `Nudge ${ids.length} blocks` : 'Nudge block');
+      lastNudgeAt = now;
+      const updates: Record<string, { position: Position }> = {};
       for (const id of ids) {
         const p = s.blocks[id]!.position;
-        s.moveBlock(id, { x: p.x + arrow[0]! * step, y: p.y + arrow[1]! * step });
+        updates[id] = { position: { x: p.x + arrow[0]! * step, y: p.y + arrow[1]! * step } };
       }
+      s.applyGeometry(updates);
     } else {
       const step = e.shiftKey ? 320 : 80;
       s.pan(-arrow[0]! * step, -arrow[1]! * step); // the view moves toward the arrow

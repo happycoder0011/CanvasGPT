@@ -31,6 +31,9 @@ interface UIState {
   /** Block currently in edit mode (text cursor, content editable), if any. */
   editingBlockId: string | null;
   setEditingBlock: (id: string | null) => void;
+  /** Toolbar 'Marquee' mode: a plain drag on empty canvas draws a selection rectangle instead of panning. */
+  marqueeMode: boolean;
+  setMarqueeMode: (on: boolean) => void;
   helpOpen: boolean;
   setHelpOpen: (open: boolean) => void;
   pdfDialogOpen: boolean;
@@ -74,6 +77,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   switcherOpen: false,
   editingBlockId: null,
   setEditingBlock: (id) => { if (get().editingBlockId !== id) set({ editingBlockId: id }); },
+  marqueeMode: false,
+  setMarqueeMode: (on) => set({ marqueeMode: on }),
   helpOpen: false,
   setHelpOpen: (open) => set({ helpOpen: open }),
   pdfDialogOpen: false,

@@ -1,3 +1,4 @@
+import { selectionReducer } from '@/lib/selection';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type { Block, BlockType, BookState, CanvasViewport, Connection, NoteKind, Position, Relation, Size, ToolMode } from '@/types';
@@ -378,16 +379,7 @@ export const useCanvasStore = create<CanvasState>()(
     selectBlock: (id, additive) =>
       set((state) => {
         state.selectedConnectionId = null;
-        if (!additive) {
-          state.selectedBlockIds = [id];
-        } else {
-          const idx = state.selectedBlockIds.indexOf(id);
-          if (idx >= 0) {
-            state.selectedBlockIds.splice(idx, 1);
-          } else {
-            state.selectedBlockIds.push(id);
-          }
-        }
+        state.selectedBlockIds = selectionReducer(state.selectedBlockIds, additive ? { type: 'toggle', id } : { type: 'replace', ids: [id] });
       }),
 
     deselectAll: () =>

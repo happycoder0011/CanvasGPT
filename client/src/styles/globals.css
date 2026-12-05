@@ -70,3 +70,6 @@ html[data-dragging] {
 html, body {
   overscroll-behavior: none;
 }
+
+/* Marquee selection in progress */
+html[data-marquee], html[data-marquee] * { cursor: crosshair !important; user-select: none; }

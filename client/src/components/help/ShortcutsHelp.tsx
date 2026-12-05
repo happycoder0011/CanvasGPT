@@ -36,6 +36,18 @@ export const HELP_SECTIONS: { title: string; testId: string; rows: Row[] }[] = [
     ],
   },
   {
+    title: 'Selecting several',
+    testId: 'help-selection',
+    rows: [
+      { keys: `Shift-click  ·  ${MOD}-click`, does: 'Add / remove a note from the selection' },
+      { keys: 'Shift + drag on empty canvas', does: 'Draw a selection rectangle (Shift adds to the selection)' },
+      { keys: 'Toolbar ▭ Marquee', does: 'Plain drag on empty canvas selects instead of panning' },
+      { keys: 'Drag any selected note', does: 'Move the whole group (one undo step)' },
+      { keys: `${MOD} A  ·  Esc`, does: 'Select all · clear the selection' },
+      { keys: 'Delete  ·  ' + MOD + ' Z', does: 'Remove the selection · undo' },
+    ],
+  },
+  {
     title: 'Tools',
     testId: 'help-tools',
     rows: [

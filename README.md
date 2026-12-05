@@ -21,7 +21,7 @@ A local-first infinite canvas for reading notes. Type or dictate a note, and the
 - **× delete** — A small × (18 px target, 10 px glyph) sits in the header corner, on hover and while the block is selected. It never starts a drag. The Inspector, the Delete key and the agent all use the same delete action, which removes the block and its edges and is undoable.
 - **Resize** — Eight handles on the edges and corners appear on hover and when the block is selected, and they stay clear of the + handles and the × badge. Dragging is zoom-aware and respects a minimum size. Shift keeps the aspect ratio, Alt resizes from the centre, and double-clicking a handle fits the height to the content. Growing a block pushes overlapping neighbours aside with a gap, and one undo restores everything. Size is saved with the canvas and included in export.
 - **Collapse** — A chevron in the bottom-right corner (on hover, and always when the block is selected or already collapsed) shrinks the block to a one-line title bar in the same place. The stored size, position and links are kept, and expanding restores the exact size. Shortcut: **Cmd/Ctrl+.** — double-click the collapsed title bar to expand it. Collapse is saved and included in export. Notes start open.
-- **Selection** — Shift-click adds or removes a block from the selection. Cmd/Ctrl+A selects all. Delete or Backspace removes the selection, but is ignored while a block is being edited.
+- **Selection** — Shift-click or Cmd/Ctrl-click adds or removes a block. Shift+drag draws a marquee; the toolbar ▭ Marquee tool does the same with a plain drag. Drag any selected block to move them all together, as one undo step. Cmd/Ctrl+A selects all. Delete or Backspace removes the selection and can be undone, but is ignored while a block is being edited. Esc clears the selection.
 - **Undo** — The toolbar Undo button reverts the last change, including a whole agent turn.
 - **Inline AI** — Select a single block and press Cmd/Ctrl+K to edit it with AI (replace, append, insert, or a new block). Uses Gemini 2.5 Flash via a shared server key when `GEMINI_API_KEY` is configured, or Claude with your own Anthropic key from Settings.
 - **Auto-layout** — The toolbar network button tidies a connected graph into a layered left-to-right tree.
@@ -92,7 +92,8 @@ Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE
 | `V` | Select tool |
 | `Space` (hold) or middle-drag | Pan, even over a node |
 | Drag empty canvas | Pan |
-| Shift-drag on empty canvas | Reserved for marquee select |
+| Shift-drag on empty canvas | Marquee select |
+| ▭ Marquee tool, then drag | Marquee select |
 | Mouse wheel or pinch | Zoom toward the cursor |
 | Trackpad scroll | Pan |
 | Shift+wheel | Pan horizontally |
@@ -159,10 +160,6 @@ Or `npm run deploy`, which runs those two steps. Optional Pages secrets, set wit
 - In the PDF, KaTeX math is printed as TeX source, not as typeset formulas.
 - Dictation in Chrome and Safari uses the browser's Web Speech API (typically cloud-backed in Chrome). Brave and Firefox use free on-device transcription after a one-time model download. It has not been fully tested across every browser.
 - Offline rules cannot answer questions or run free-form commands, and they miss paraphrases with no word overlap. Very large maps (>250 nodes) are truncated when sent to the model; the agent can still search with `find_nodes`.
-
-## Coming soon
-
-- **Multi-select with a marquee** — a rectangle lasso on empty canvas, and dragging a whole selection together.
 
 ## Feedback
 

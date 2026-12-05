@@ -22,6 +22,7 @@ import {
   Upload,
   Settings,
   Keyboard,
+  BoxSelect,
 } from 'lucide-react';
 import { cameraActions } from '@/lib/cameraController';
 import { useSettingsStore } from '@/stores/settings.store';
@@ -125,6 +126,8 @@ export function Toolbar() {
   const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
   const addConnection = useCanvasStore((s) => s.addConnection);
   const connectSourceId = useCanvasStore((s) => s.connectSourceId);
+  const marqueeMode = useUIStore((s) => s.marqueeMode);
+  const setMarqueeMode = useUIStore((s) => s.setMarqueeMode);
 
   const handleToolClick = (mode: ToolMode) => {
     if (isBlockTool(mode)) {
@@ -164,6 +167,19 @@ export function Toolbar() {
             <Icon className="w-4 h-4" />
           </button>
         ))}
+        <button
+          data-testid="tool-marquee"
+          aria-pressed={marqueeMode}
+          onClick={() => setMarqueeMode(!marqueeMode)}
+          className={cn(
+            'p-2 rounded-lg transition-all duration-150',
+            marqueeMode ? 'bg-canvas-accent text-white shadow-sm' : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30',
+          )}
+          title="Marquee select: drag on empty canvas to select several nodes (or hold Shift)"
+          aria-label="Marquee select"
+        >
+          <BoxSelect className="w-4 h-4" />
+        </button>
 
         <div className="w-px h-6 bg-canvas-border mx-1" />
 

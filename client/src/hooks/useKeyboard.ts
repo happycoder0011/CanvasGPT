@@ -136,7 +136,21 @@ export function useKeyboard() {
           const selectedIds = [...store.selectedBlockIds];
           if (selectedIds.length) store.pushSnapshot(`Delete ${selectedIds.length} block(s)`);
           selectedIds.forEach((id) => store.deleteBlock(id, { undoable: false }));
+          if (selectedIds.length > 1) {
+            useUIStore.getState().toast(`Deleted ${selectedIds.length} nodes`, 'info', 8000, {
+              label: 'Undo',
+              run: () => { useCanvasStore.getState().undo(); },
+            });
+          }
         }
+        return;
+      }
+
+      // Cmd+Z — Undo the last canvas change (typing fields keep their own undo; handled by isEditingText above)
+      if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        const label = store.undo();
+        if (label) useUIStore.getState().toast(`Undid: ${label}`);
         return;
       }
 

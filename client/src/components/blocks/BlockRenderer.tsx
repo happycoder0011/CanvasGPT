@@ -146,14 +146,33 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
     const active = document.activeElement as HTMLElement | null;
     if (active && active !== document.body && !rootRef.current?.contains(active)) active.blur();
 
-    const additive = e.shiftKey;
-    const claim = () => {
+    // Shift / Cmd / Ctrl-press toggles the node in the selection. Pressing a node that is already part of a
+    // multi-selection leaves the selection alone: dragging moves the whole group, a plain click narrows to this node.
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+    const wasSelected = useCanvasStore.getState().selectedBlockIds.includes(id);
+    const wasMulti = useCanvasStore.getState().selectedBlockIds.length > 1;
+    let pressed = false;
+    const press = () => {
+      if (pressed) return;
+      pressed = true;
       const st = useCanvasStore.getState();
-      st.selectBlock(id, additive);
+      if (additive) { if (!wasSelected) st.selectBlock(id, true); }
+      else if (!wasSelected) st.selectBlock(id);
       st.bringToFront(id);
     };
+    const groupIds = () => {
+      const st = useCanvasStore.getState();
+      return st.selectedBlockIds.includes(id) ? st.selectedBlockIds.filter((i) => !!st.blocks[i]) : [id];
+    };
     const onClick = (at: { x: number; y: number }) => {
-      claim();
+      press();
+      const st = useCanvasStore.getState();
+      if (additive) {
+        if (wasSelected) st.selectBlock(id, true); // toggled off
+        lastClick.current = null;
+        return;
+      }
+      if (wasSelected && wasMulti) st.selectBlock(id); // plain click inside a group: just this one
       const prev = lastClick.current;
       const now = Date.now();
       lastClick.current = { t: now, x: at.x, y: at.y };
@@ -164,9 +183,14 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
     };
     const dragOpts = (threshold: number) => ({
       threshold,
-      onStart: claim,
+      ids: undefined as string[] | undefined,
+      onStart: () => { press(); },
       onEnd: (moved: boolean, at: { x: number; y: number }) => { if (!moved) onClick(at); },
     });
+    const startDrag = (opts: ReturnType<typeof dragOpts>, ev: { clientX: number; clientY: number; pointerId: number }) => {
+      press();
+      return beginBlockDrag(id, ev, { ...opts, ids: groupIds() });
+    };
 
     if (e.pointerType === 'touch') {
       // Long-press to drag; an earlier move scrolls the canvas instead.
@@ -183,9 +207,9 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
         if (state !== 'wait') return;
         state = 'drag';
         window.removeEventListener('pointermove', onMove, true);
-        claim();
+        press();
         navigator.vibrate?.(8);
-        beginBlockDrag(id, { clientX: start.x, clientY: start.y, pointerId: pid }, { threshold: 0, onEnd: () => cleanup() });
+        beginBlockDrag(id, { clientX: start.x, clientY: start.y, pointerId: pid }, { threshold: 0, ids: groupIds(), onEnd: () => cleanup() });
       }, 300);
       const onMove = (ev: PointerEvent) => {
         if (ev.pointerId !== pid || state !== 'wait') return;
@@ -208,13 +232,11 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
 
     if (!inContent) {
       // Title strip / border: drag right away.
-      claim();
-      beginBlockDrag(id, e, {
-        onEnd: (moved, at) => { if (!moved) onClick(at); },
-      });
+      startDrag({ threshold: 0, ids: undefined, onStart: () => {}, onEnd: (moved, at) => { if (!moved) onClick(at); } }, e);
       return;
     }
-    beginBlockDrag(id, e, dragOpts(DRAG_THRESHOLD));
+    // Body: select on press, drag once the pointer has travelled past the threshold.
+    startDrag(dragOpts(DRAG_THRESHOLD), e);
   }, [id, enterEdit]);
 
   // Exit edit when the block is deselected

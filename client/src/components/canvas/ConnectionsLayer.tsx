@@ -4,7 +4,7 @@ import { useUIStore } from '@/stores/ui.store';
 import { blockCenter, borderPoint, connectionPath } from '@/lib/geometry';
 import { RELATION_COLORS } from '@/lib/notes/kinds';
 import { EDGE_LABEL_ZOOM, useVisible } from '@/lib/culling';
-import { useTransientPosition } from '@/lib/transient';
+import { useEdgeOnlyPosition, useTransientPosition } from '@/lib/transient';
 import type { Block, Connection } from '@/types';
 
 const DEFAULT_COLOR = '#7c6bb8';
@@ -23,7 +23,9 @@ function edgeColor(c: Connection) {
 /** A block with its in-flight drag position applied (identity-stable while nothing moves). */
 function useLiveBlock(block: Block | undefined): Block | undefined {
   const live = useTransientPosition(block?.id ?? '');
-  return useMemo(() => (block && live ? { ...block, position: live } : block), [block, live]);
+  const groupLive = useEdgeOnlyPosition(block?.id ?? '');
+  const pos = live ?? groupLive;
+  return useMemo(() => (block && pos ? { ...block, position: pos } : block), [block, pos]);
 }
 
 /** One edge. Subscribes only to its two endpoints, so dragging a block re-renders just the edges touching it. */

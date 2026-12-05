@@ -8,6 +8,11 @@ import { InlineChatBubble } from '@/components/inline-chat/InlineChatBubble';
 import { ConnectionsLayer } from './ConnectionsLayer';
 import { useUIStore } from '@/stores/ui.store';
 import { computeVisible, publishVisible, useVisible } from '@/lib/culling';
+import { groupBounds } from '@/lib/selection';
+import { getTransientPosition, useTransientVersion } from '@/lib/transient';
+
+/** Selections larger than this are not force-mounted when off screen (Cmd+A on a huge canvas must stay fast). */
+const PIN_SELECTED_MAX = 50;
 
 const GRID = 20;
 
@@ -15,6 +20,39 @@ const GRID = 20;
 const VisibleBlocks = memo(function VisibleBlocks() {
   const { blockIds } = useVisible();
   return <>{blockIds.map((id) => <BlockRenderer key={id} id={id} />)}</>;
+});
+
+/**
+ * Group selection chrome (2+ nodes selected): a dashed bounding box around the whole group and a "N selected" pill.
+ * It lives in the world layer, so it tracks pan/zoom for free, and follows the group live while it is being dragged.
+ */
+const SelectionBox = memo(function SelectionBox() {
+  const ids = useCanvasStore((s) => s.selectedBlockIds);
+  const blocks = useCanvasStore((s) => (s.selectedBlockIds.length > 1 ? s.blocks : null));
+  useTransientVersion();
+  if (ids.length < 2 || !blocks) return null;
+  const b = groupBounds(blocks, ids, getTransientPosition);
+  if (!b) return null;
+  const pad = 8;
+  return (
+    <div
+      data-testid="selection-box"
+      className="absolute pointer-events-none rounded-md"
+      style={{
+        left: b.x - pad, top: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2,
+        border: 'calc(1.5px * var(--inv-zoom, 1)) dashed rgba(167, 139, 250, 0.9)',
+        background: 'rgba(167, 139, 250, 0.05)',
+      }}
+    >
+      <span
+        data-testid="selection-count"
+        className="absolute left-0 top-0 whitespace-nowrap text-[11px] font-medium px-2 py-0.5 rounded-full bg-canvas-accent text-white shadow"
+        style={{ transform: 'translateY(calc(-100% - 4px)) scale(var(--inv-zoom, 1))', transformOrigin: 'left bottom' }}
+      >
+        {ids.length} selected
+      </span>
+    </div>
+  );
 });
 
 /** Bottom-right camera controls: − · zoom % (click = 100%) · + · fit all. */
@@ -95,7 +133,7 @@ export function Canvas() {
     const size = { width: el?.clientWidth || window.innerWidth, height: el?.clientHeight || window.innerHeight };
     const recompute = () => {
       const s = useCanvasStore.getState();
-      const pinned = new Set<string>(s.selectedBlockIds);
+      const pinned = new Set<string>(s.selectedBlockIds.length <= PIN_SELECTED_MAX ? s.selectedBlockIds : []);
       if (s.connectSourceId) pinned.add(s.connectSourceId);
       const link = useUIStore.getState().linkDrag;
       if (link) pinned.add(link.sourceId);
@@ -137,6 +175,7 @@ export function Canvas() {
   const handleCanvasClick = useCallback((e: React.MouseEvent) => {
     if (!isCanvasBackground(e)) return;
     useUIStore.getState().closePicker();
+    if (e.shiftKey) return; // Shift-click on empty canvas leaves the selection alone
 
     if (activeTool === 'connect') {
       useCanvasStore.getState().setConnectSource(null);
@@ -148,7 +187,8 @@ export function Canvas() {
   }, [activeTool, deselectAll, isCanvasBackground]);
 
   // Empty canvas is a hand: drag to pan.
-  const cursor = activeTool === 'connect' ? 'crosshair' : 'grab';
+  const marqueeMode = useUIStore((s) => s.marqueeMode);
+  const cursor = activeTool === 'connect' || marqueeMode ? 'crosshair' : 'grab';
 
   return (
     <div
@@ -172,6 +212,7 @@ export function Canvas() {
       {/* Transform layer */}
       <div ref={worldRef} className="absolute origin-top-left" style={{ willChange: 'transform' }}>
         <ConnectionsLayer />
+        <SelectionBox />
         <VisibleBlocks />
       </div>
 
