@@ -83,6 +83,9 @@ interface SettingsState {
 
 const initial = loadAgentStorage(storage());
 
+/** The Claude key inline AI (Cmd+K) uses: its own, else the one saved under Map agent. */
+export const inlineClaudeKey = (s: { apiKey: string; keys: KeyMap }) => s.apiKey || s.keys.anthropic || '';
+
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   apiKey: ls(API_KEY_STORAGE) ?? '',
   provider: (ls(PROVIDER_STORAGE) as AIProvider) ?? 'gemini-free',
@@ -129,14 +132,21 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ keys, config, rejectedProvider: st.rejectedProvider === provider && key ? null : st.rejectedProvider, localReachable: { ...st.localReachable, [provider]: null } });
   },
 
+  // The inline-AI Claude key and the map agent's Claude key are one key: saving it in either place serves both.
   setApiKey: (key: string) => {
     localStorage.setItem(API_KEY_STORAGE, key);
-    set({ apiKey: key });
+    const keys = { ...get().keys };
+    if (key.trim()) keys.anthropic = key.trim(); else delete keys.anthropic;
+    const s = storage(); if (s) saveKeys(s, keys);
+    set((st) => ({ apiKey: key, keys, rejectedProvider: st.rejectedProvider === 'anthropic' && key.trim() ? null : st.rejectedProvider }));
   },
 
   clearApiKey: () => {
     localStorage.removeItem(API_KEY_STORAGE);
-    set({ apiKey: '' });
+    const keys = { ...get().keys };
+    delete keys.anthropic;
+    const s = storage(); if (s) saveKeys(s, keys);
+    set({ apiKey: '', keys });
   },
 
   setProvider: (provider: AIProvider) => {

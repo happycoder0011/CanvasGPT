@@ -121,9 +121,9 @@ export function AgentProviderSettings() {
   const badge = storedKey ? `KEY …${storedKey.slice(-4)}` : hasServerKey ? 'SERVER KEY' : info.local ? (localReachable[provider] ? 'RUNNING' : 'LOCAL') : configured ? 'SET' : 'NOT SET';
 
   return (
-    <form data-testid="agent-settings" className="space-y-2.5 pt-3 border-t border-canvas-border/30" onSubmit={onSave}>
+    <form data-testid="agent-settings" className="space-y-2.5" onSubmit={onSave}>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-canvas-text">Map agent</span>
+        <span className="text-xs font-medium text-canvas-text">Map agent <span className="font-normal text-canvas-muted/70">· the input bar at the bottom</span></span>
         <span data-testid="agent-key-badge" className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded', configured ? 'bg-green-500/20 text-green-400' : 'bg-canvas-border/30 text-canvas-muted')}>{badge}</span>
       </div>
 

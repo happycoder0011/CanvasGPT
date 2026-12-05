@@ -6,7 +6,7 @@ import {
   resolveActiveProvider, saveKeys, writeOfflineOk, type ProviderState,
 } from './provider';
 import { LLMError } from './llm';
-import { bindSettingsStorageSync, useSettingsStore } from '@/stores/settings.store';
+import { bindSettingsStorageSync, inlineClaudeKey, useSettingsStore } from '@/stores/settings.store';
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const map = new Map<string, string>(Object.entries(initial));
@@ -224,5 +224,39 @@ describe('settings store: keys, provider, offline opt-in, storage sync', () => {
     expect(useSettingsStore.getState().keys).toEqual({ gemini: 'AIza-from-tab' });
     expect(useSettingsStore.getState().offlineOk).toBe(true);
     unbind();
+  });
+});
+
+describe('one Claude key serves the map agent and inline AI', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    useSettingsStore.setState({ apiKey: '', keys: {}, config: emptyConfig(), rejectedProvider: null });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('a Claude key saved under Map agent is what inline AI uses (unless it has its own)', () => {
+    const st = () => useSettingsStore.getState();
+    expect(inlineClaudeKey(st())).toBe('');
+    st().saveAgentSettings({ provider: 'anthropic', key: 'sk-ant-agent', model: '' });
+    expect(inlineClaudeKey(st())).toBe('sk-ant-agent');
+    expect(st().apiKey).toBe('');
+    expect(inlineClaudeKey({ apiKey: 'sk-ant-own', keys: st().keys })).toBe('sk-ant-own');
+  });
+
+  it('a key saved in the inline-AI section also unlocks the map agent, and removing it removes both', () => {
+    const st = () => useSettingsStore.getState();
+    st().setApiKey('sk-ant-inline');
+    expect(JSON.parse(localStorage.getItem(KEYS_STORAGE)!)).toEqual({ anthropic: 'sk-ant-inline' });
+    expect(isProviderConfigured('anthropic', st())).toBe(true);
+    st().clearApiKey();
+    expect(localStorage.getItem(KEYS_STORAGE)).toBeNull();
+    expect(inlineClaudeKey(st())).toBe('');
+  });
+
+  it('fixing the Claude key from the inline section clears a "key rejected" state', () => {
+    const st = () => useSettingsStore.getState();
+    st().setKeyRejected('anthropic');
+    st().setApiKey('sk-ant-new');
+    expect(st().rejectedProvider).toBeNull();
   });
 });

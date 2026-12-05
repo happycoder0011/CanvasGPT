@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
-import { useSettingsStore } from '@/stores/settings.store';
+import { inlineClaudeKey, useSettingsStore } from '@/stores/settings.store';
 import type { AIRequest, AIAction, AIStreamChunk } from '@/types';
 
 export function useAI() {
@@ -10,7 +10,9 @@ export function useAI() {
   const { addMessage, appendToLastAssistantMessage, setStatus } = useInlineChatStore.getState();
 
   const streamAI = useCallback(async (chatId: string, request: AIRequest) => {
-    const { apiKey, provider } = useSettingsStore.getState();
+    const st = useSettingsStore.getState();
+    const { provider } = st;
+    const apiKey = inlineClaudeKey(st);
 
     // Anthropic requires a client-side key
     if (provider === 'anthropic' && !apiKey) {

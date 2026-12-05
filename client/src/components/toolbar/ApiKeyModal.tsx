@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSettingsStore, type AIProvider } from '@/stores/settings.store';
+import { inlineClaudeKey, useSettingsStore, type AIProvider } from '@/stores/settings.store';
 import { DICTATION_LANGS, pickVoiceModel, type VoiceQuality } from '@/lib/speech/models';
 import { Key, X, Eye, EyeOff, Check, Zap, Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -7,7 +7,8 @@ import { AgentProviderSettings } from './AgentProviderSettings';
 
 export function ApiKeyModal() {
   const showSettings = useSettingsStore((s) => s.showSettings);
-  const apiKey = useSettingsStore((s) => s.apiKey);
+  const apiKey = useSettingsStore((s) => inlineClaudeKey(s));
+  const sharedFromAgent = useSettingsStore((s) => !s.apiKey && !!s.keys.anthropic);
   const provider = useSettingsStore((s) => s.provider);
   const setApiKey = useSettingsStore((s) => s.setApiKey);
   const clearApiKey = useSettingsStore((s) => s.clearApiKey);
@@ -23,12 +24,6 @@ export function ApiKeyModal() {
       setDraft(apiKey);
     }
   }, [showSettings, apiKey]);
-
-  useEffect(() => {
-    if (showSettings && provider === 'anthropic') {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [showSettings, provider]);
 
   if (!showSettings) return null;
 
@@ -69,7 +64,7 @@ export function ApiKeyModal() {
       onClick={() => setShowSettings(false)}
     >
       <div
-        className="w-[440px] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl overflow-hidden"
+        className="w-[440px] max-h-[92vh] overflow-y-auto bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === 'Escape' && setShowSettings(false)}
       >
@@ -81,7 +76,7 @@ export function ApiKeyModal() {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-canvas-text">AI Settings</h2>
-              <p className="text-[10px] text-canvas-muted">Choose your AI provider</p>
+              <p className="text-[10px] text-canvas-muted">Your provider and key for the map agent and inline AI</p>
             </div>
           </div>
           <button
@@ -95,13 +90,21 @@ export function ApiKeyModal() {
         </div>
 
         <div className="p-5 space-y-4">
+          {/* Map agent first: it is the main AI feature and the one the input bar is gated on. */}
+          <AgentProviderSettings />
+
+          <section data-testid="inline-ai-settings" aria-labelledby="inline-ai-title" className="space-y-3 pt-3 border-t border-canvas-border/30">
+          <div>
+            <h3 id="inline-ai-title" className="text-xs font-medium text-canvas-text">Inline AI (Cmd+K on a block)</h3>
+            <p className="text-[10px] text-canvas-muted/70 mt-0.5">Quick edits and questions on a single block. Separate from the map agent above, except that a Claude key is shared: saving it in either place serves both.</p>
+          </div>
           {/* Provider toggle */}
           <div className="space-y-2">
             {providers.map(({ id, label, desc, icon: Icon, badge, badgeColor }) => (
               <button
                 key={id}
                 type="button"
-                onClick={() => setProvider(id)}
+                onClick={() => { setProvider(id); if (id === 'anthropic') setTimeout(() => inputRef.current?.focus(), 50); }}
                 className={cn(
                   'w-full flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left',
                   provider === id
@@ -136,6 +139,9 @@ export function ApiKeyModal() {
           {provider === 'anthropic' && (
             <form onSubmit={handleSave} className="space-y-3 pt-2 border-t border-canvas-border/30">
               {/* Current key status */}
+              {apiKey && sharedFromAgent && (
+                <p data-testid="inline-key-shared" className="text-[10px] text-canvas-muted/80">Using the Claude key saved under Map agent.</p>
+              )}
               {apiKey && (
                 <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-green-500/5 border border-green-500/20">
                   <div className="flex items-center gap-2">
@@ -207,7 +213,7 @@ export function ApiKeyModal() {
               </button>
             </div>
           )}
-          <AgentProviderSettings />
+          </section>
           <VoiceSettings />
         </div>
       </div>
