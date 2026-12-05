@@ -484,6 +484,115 @@ await page.waitForTimeout(500);
     JSON.stringify(restored));
 }
 
+// ── 10. Growing a block pushes neighbours aside ──
+{
+  await page.evaluate(async () => {
+    const w = window.__canvasgpt.workspace.getState();
+    w.setSidebarOpen(false);
+    await w.createCanvas(null, 'Push Test');
+    const s = window.__canvasgpt.canvas.getState();
+    s.resetCanvas();
+    s.setViewport({ x: 0, y: 0, zoom: 1 });
+    const a = s.addBlock('text', { x: 100, y: 100 }, 'Grow me', { size: { width: 200, height: 120 } });
+    s.addBlock('text', { x: 340, y: 100 }, 'Neighbour', { size: { width: 200, height: 120 } });
+    s.selectBlock(a);
+  });
+  await page.waitForTimeout(200);
+  const pushStart = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const a = Object.values(s.blocks).find((b) => b.content === 'Grow me');
+    const b = Object.values(s.blocks).find((b) => b.content === 'Neighbour');
+    return {
+      a: { id: a.id, x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height },
+      b: { id: b.id, x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height },
+    };
+  });
+  const growEl = page.locator(`[data-block-id="${pushStart.a.id}"]`);
+  await growEl.hover();
+  const eHandle = page.locator(`[data-block-id="${pushStart.a.id}"] [data-resize="e"]`);
+  const hb = await eHandle.boundingBox();
+  if (!hb) throw new Error('no east handle');
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb.x + hb.width / 2 + 80, hb.y + hb.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const afterGrow = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const a = Object.values(s.blocks).find((b) => b.content === 'Grow me');
+    const b = Object.values(s.blocks).find((b) => b.content === 'Neighbour');
+    const gap = b.position.x - (a.position.x + a.size.width);
+    const overlap = a.position.x < b.position.x + b.size.width && a.position.x + a.size.width > b.position.x
+      && a.position.y < b.position.y + b.size.height && a.position.y + a.size.height > b.position.y;
+    return {
+      a: { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height },
+      b: { x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height },
+      gap, overlap,
+    };
+  });
+  check('growing into a neighbour moves it and leaves no overlap',
+    afterGrow.a.w === pushStart.a.w + 80
+      && afterGrow.a.x === pushStart.a.x && afterGrow.a.y === pushStart.a.y
+      && afterGrow.b.x > pushStart.b.x && afterGrow.b.y === pushStart.b.y
+      && afterGrow.overlap === false && afterGrow.gap >= 24 - 0.5,
+    JSON.stringify({ pushStart, afterGrow }));
+  await page.evaluate(() => window.__canvasgpt.canvas.getState().undo());
+  await page.waitForTimeout(80);
+  const afterUndo = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const a = Object.values(s.blocks).find((b) => b.content === 'Grow me');
+    const b = Object.values(s.blocks).find((b) => b.content === 'Neighbour');
+    return {
+      a: { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height },
+      b: { x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height },
+    };
+  });
+  check('undo restores the resized block and the neighbour',
+    afterUndo.a.x === pushStart.a.x && afterUndo.a.y === pushStart.a.y
+      && afterUndo.a.w === pushStart.a.w && afterUndo.a.h === pushStart.a.h
+      && afterUndo.b.x === pushStart.b.x && afterUndo.b.y === pushStart.b.y
+      && afterUndo.b.w === pushStart.b.w && afterUndo.b.h === pushStart.b.h,
+    JSON.stringify(afterUndo));
+
+  // Grow again so we can check persistence across reload.
+  await growEl.hover();
+  const hb2 = await eHandle.boundingBox();
+  await page.mouse.move(hb2.x + hb2.width / 2, hb2.y + hb2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb2.x + hb2.width / 2 + 80, hb2.y + hb2.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const savedPush = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const a = Object.values(s.blocks).find((b) => b.content === 'Grow me');
+    const b = Object.values(s.blocks).find((b) => b.content === 'Neighbour');
+    return {
+      a: { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height },
+      b: { x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height },
+    };
+  });
+  await page.evaluate(async () => { await window.__canvasgpt.workspace.getState().flush(); });
+  await page.reload();
+  await page.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await page.waitForTimeout(300);
+  const afterPushReload = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const a = Object.values(s.blocks).find((b) => b.content === 'Grow me');
+    const b = Object.values(s.blocks).find((b) => b.content === 'Neighbour');
+    return a && b ? {
+      a: { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height },
+      b: { x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height },
+      n: Object.keys(s.blocks).length,
+    } : null;
+  });
+  check('pushed layout survives a reload',
+    afterPushReload && afterPushReload.n === 2
+      && afterPushReload.a.w === savedPush.a.w && afterPushReload.a.x === savedPush.a.x
+      && afterPushReload.b.x === savedPush.b.x && afterPushReload.b.y === savedPush.b.y,
+    JSON.stringify({ savedPush, afterPushReload }));
+  await shot(page, '10-push-neighbours');
+}
+
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 
 await browser.close();
