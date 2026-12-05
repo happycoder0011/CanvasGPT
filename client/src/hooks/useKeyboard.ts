@@ -69,7 +69,10 @@ export function useKeyboard() {
         e.preventDefault();
 
         const selectedIds = [...store.selectedBlockIds];
-        if (selectedIds.length !== 1) return;
+        if (selectedIds.length !== 1) {
+          useUIStore.getState().setSwitcherOpen(true);
+          return;
+        }
 
         const blockId = selectedIds[0]!;
         const block = store.blocks[blockId];

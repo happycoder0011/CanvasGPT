@@ -20,7 +20,9 @@ import {
   Undo2,
   Download,
   Upload,
+  Settings,
 } from 'lucide-react';
+import { useSettingsStore } from '@/stores/settings.store';
 import { beginImport, exportCanvas } from '@/lib/io/importExport';
 import { useUIStore } from '@/stores/ui.store';
 
@@ -198,6 +200,14 @@ export function Toolbar() {
         <div className="w-px h-6 bg-canvas-border mx-1" />
         <ExportMenu />
         <ImportButton />
+        <button
+          onClick={() => useSettingsStore.getState().toggleSettings()}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Settings (AI provider, xAI Grok key)"
+          aria-label="Settings"
+        >
+          <Settings className="w-4 h-4" />
+        </button>
         <button
           onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"

@@ -85,13 +85,25 @@ Design, research and limits: [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTUR
 * **Import:** use the toolbar ⬆ button, or drop a `.canvasgpt.json` file on the canvas, then choose **Replace** (restores the file exactly, including view and agent state) or **Merge** (adds it beside your content with new ids). Invalid files are rejected with a toast and your canvas is left as it was.
 * Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md).
 
+## Canvases and folders
+
+Your work is a local workspace of canvases organised in nestable folders. The **sidebar** is collapsed to one icon at the top left by default, with the open canvas's name shown faintly next to it. Open it to:
+
+* create canvases and folders (or a canvas or subfolder inside a folder, from the row's hover actions)
+* rename inline (double-click or ✎)
+* delete (with a confirmation)
+* drag a row onto a folder to move it, or onto empty space to move it to the top level
+* click a canvas to switch to it (pending saves are flushed first)
+
+**Cmd/Ctrl+K** with no single block selected opens a quick switcher. A folder's ⬇ action and the sidebar's ⬇ export that folder or the whole workspace as one `.canvasgpt.json` (`format: "canvasgpt-workspace"`). Importing such a file recreates the tree in a new folder. A single-canvas file can also be opened as a **New canvas**.
+
+The agent always works on the open canvas. Switching waits for any agent turn in progress to finish.
+
 ## Persistence
 
-Canvas blocks, links, the viewport, and the current selection are saved in **IndexedDB** (via `idb-keyval`) and restored the next time you open the app. The API key and provider still use `localStorage`.
+Each canvas is stored separately in **IndexedDB** under `canvas:<id>`, with a small index of the tree, names, timestamps and the last-opened canvas (`canvasgpt-workspace`). On first load, an older single-canvas save is moved into **My Canvas** without losing anything. API keys and settings stay in `localStorage` and are never exported.
 
-Saved canvas state **expires after 24 hours of inactivity**. Activity includes editing blocks or links, panning and zooming, and bringing the tab back to the foreground. If you return after the window has elapsed, the stored canvas is cleared and the welcome blocks are seeded again.
-
-The window is `CANVAS_STATE_TTL_MS` in `client/src/lib/persistence.ts` (default `24 * 60 * 60 * 1000`). Change that constant to adjust the expiry.
+Retention is **per canvas**, measured from that canvas's last content edit (`lastActive`). At startup, canvases inactive for longer than `CANVAS_STATE_TTL_MS` (`client/src/lib/persistence.ts`) are removed, and a toast lists them. The canvas being opened is never removed. See [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md#6-local-storage-layout-for-reference) for the storage layout.
 
 ## Project Structure
 

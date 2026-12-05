@@ -1,0 +1,217 @@
+import { create } from 'zustand';
+import { useCanvasStore } from '@/stores/canvas.store';
+import type { PersistedCanvasState } from '@/lib/persistence';
+import { generateId } from '@/lib/utils';
+import {
+  canvasesIn, createNode, moveNode, removeNode, renameNode, touchCanvas, type WorkspaceIndex, type WsNodeType,
+} from '@/lib/workspace/tree';
+import {
+  deleteCanvasRecord, idbKV, loadCanvasRecord, loadWorkspace, pruneExpired, saveCanvasRecord, saveIndex, type KV,
+} from '@/lib/workspace/storage';
+
+export const SAVE_DEBOUNCE_MS = 400;
+
+interface WorkspaceState {
+  index: WorkspaceIndex;
+  activeId: string | null;
+  ready: boolean;
+  /** Set once for a brand-new workspace so the welcome blocks are seeded only then. */
+  fresh: boolean;
+  sidebarOpen: boolean;
+  /** Canvas names removed by retention at startup (shown once as a toast). */
+  pruned: string[];
+
+  init: (opts?: { now?: number }) => Promise<void>;
+  openCanvas: (id: string) => Promise<void>;
+  createCanvas: (parentId?: string | null, name?: string, opts?: { open?: boolean; data?: Partial<PersistedCanvasState> }) => Promise<string>;
+  createFolder: (parentId?: string | null, name?: string) => Promise<string>;
+  rename: (id: string, name: string) => Promise<void>;
+  move: (id: string, parentId: string | null) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+  setSidebarOpen: (open: boolean) => void;
+  flush: () => Promise<void>;
+}
+
+// ─── persistence controller (module-level: one active canvas at a time) ───
+let kv: KV = idbKV;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let suspended = 0;
+let unsub: (() => void) | null = null;
+/** Content references at last load/save; a change means real (content) activity. */
+let baseline: unknown[] = [];
+let activeLastActive = 0;
+let initPromise: Promise<void> | null = null;
+
+/** Awaited before switching canvases (the agent registers "wait until idle"), so it only ever writes to the canvas it started on. */
+let beforeSwitch: (() => Promise<unknown>) | null = null;
+export function setBeforeSwitch(fn: (() => Promise<unknown>) | null) { beforeSwitch = fn; }
+
+/** Tests swap the backing store. */
+export function setWorkspaceKV(next: KV) { kv = next; }
+export function getWorkspaceKV() { return kv; }
+
+const contentRefs = () => {
+  const s = useCanvasStore.getState();
+  return [s.blocks, s.connections, s.blockOrder, s.book];
+};
+
+function snapshotRecord(lastActive: number): Omit<PersistedCanvasState, 'version'> {
+  const s = useCanvasStore.getState();
+  return {
+    lastActive,
+    viewport: s.viewport,
+    blocks: s.blocks,
+    blockOrder: s.blockOrder,
+    connections: s.connections,
+    selectedBlockIds: s.selectedBlockIds,
+    selectedConnectionId: s.selectedConnectionId,
+    book: s.book,
+  };
+}
+
+function loadIntoStore(rec: PersistedCanvasState | null) {
+  suspended++;
+  try {
+    const store = useCanvasStore.getState();
+    store.resetCanvas();
+    if (rec) useCanvasStore.getState().hydrate(rec);
+    useCanvasStore.setState({ hasHydrated: true, undoStack: [] });
+  } finally {
+    suspended--;
+  }
+  baseline = contentRefs();
+}
+
+export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
+  async function persistNow() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    const id = get().activeId;
+    if (!id || !get().index.nodes[id]) return;
+    const refs = contentRefs();
+    const changed = refs.some((r, i) => r !== baseline[i]);
+    if (changed) activeLastActive = Date.now();
+    baseline = refs;
+    await saveCanvasRecord(kv, id, snapshotRecord(activeLastActive));
+    if (changed) {
+      const index = touchCanvas(get().index, id, { lastActive: activeLastActive, updatedAt: activeLastActive });
+      set({ index });
+      await saveIndex(kv, index);
+    }
+  }
+
+  function schedule() {
+    if (suspended || !get().activeId) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { void persistNow(); }, SAVE_DEBOUNCE_MS);
+  }
+
+  async function doInit(opts: { now?: number }) {
+      const now = opts.now ?? Date.now();
+      const loaded = await loadWorkspace(kv, now);
+      let index = loaded.index;
+      const firstCanvas = Object.values(index.nodes).filter((n) => n.type === 'canvas').sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0))[0];
+      const target = index.lastOpenedId && index.nodes[index.lastOpenedId]?.type === 'canvas' ? index.lastOpenedId : firstCanvas?.id ?? null;
+      const pr = await pruneExpired(kv, index, target, now);
+      index = pr.index;
+      let activeId = target;
+      if (!activeId) {
+        activeId = generateId();
+        index = createNode(index, 'canvas', 'My Canvas', null, activeId, now);
+      }
+      index = { ...index, lastOpenedId: activeId };
+      await saveIndex(kv, index);
+      const rec = await loadCanvasRecord(kv, activeId);
+      activeLastActive = rec?.lastActive ?? index.nodes[activeId]!.lastActive ?? now;
+      loadIntoStore(rec);
+      set({ index, activeId, ready: true, fresh: loaded.fresh, pruned: pr.removed });
+      unsub?.();
+      unsub = useCanvasStore.subscribe(schedule);
+  }
+
+  async function commitIndex(index: WorkspaceIndex) {
+    set({ index });
+    await saveIndex(kv, index);
+  }
+
+  return {
+    index: { version: 1, nodes: {}, lastOpenedId: null },
+    activeId: null,
+    ready: false,
+    fresh: false,
+    sidebarOpen: false,
+    pruned: [],
+
+    init: (opts = {}) => {
+      // Idempotent: React StrictMode mounts effects twice in dev.
+      initPromise ??= doInit(opts);
+      return initPromise;
+    },
+
+    flush: () => persistNow(),
+
+    openCanvas: async (id) => {
+      const { index, activeId } = get();
+      if (id === activeId || index.nodes[id]?.type !== 'canvas') return;
+      if (beforeSwitch) await beforeSwitch().catch(() => undefined);
+      await persistNow();
+      const rec = await loadCanvasRecord(kv, id);
+      activeLastActive = rec?.lastActive ?? index.nodes[id]!.lastActive ?? Date.now();
+      loadIntoStore(rec);
+      const next = { ...get().index, lastOpenedId: id };
+      set({ activeId: id });
+      await commitIndex(next);
+    },
+
+    createCanvas: async (parentId = null, name, opts = {}) => {
+      const id = generateId();
+      const now = Date.now();
+      await commitIndex(createNode(get().index, 'canvas', name, parentId, id, now));
+      if (opts.data) {
+        await saveCanvasRecord(kv, id, {
+          lastActive: now, viewport: { x: 0, y: 0, zoom: 1 }, blocks: {}, blockOrder: [], connections: [],
+          selectedBlockIds: [], selectedConnectionId: null, ...opts.data,
+        } as Omit<PersistedCanvasState, 'version'>);
+      }
+      if (opts.open !== false) await get().openCanvas(id);
+      return id;
+    },
+
+    createFolder: async (parentId = null, name) => {
+      const id = generateId();
+      await commitIndex(createNode(get().index, 'folder' as WsNodeType, name, parentId, id));
+      return id;
+    },
+
+    rename: async (id, name) => commitIndex(renameNode(get().index, id, name)),
+
+    move: async (id, parentId) => commitIndex(moveNode(get().index, id, parentId)),
+
+    remove: async (id) => {
+      const { index, activeId } = get();
+      const r = removeNode(index, id);
+      const closingActive = !!activeId && r.removedCanvasIds.includes(activeId);
+      if (closingActive && timer) { clearTimeout(timer); timer = null; }
+      for (const cid of r.removedCanvasIds) await deleteCanvasRecord(kv, cid);
+      await commitIndex(r.index);
+      if (closingActive) {
+        set({ activeId: null });
+        const next = canvasesIn(r.index, null).sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0))[0];
+        if (next) await get().openCanvas(next.id);
+        else await get().createCanvas(null, 'My Canvas');
+      }
+    },
+
+    setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  };
+});
+
+/** Test helper: drop subscriptions and timers. */
+export function resetWorkspaceForTests() {
+  initPromise = null;
+  unsub?.();
+  unsub = null;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  baseline = [];
+  useWorkspaceStore.setState({ index: { version: 1, nodes: {}, lastOpenedId: null }, activeId: null, ready: false, fresh: false, pruned: [] });
+}

@@ -93,6 +93,47 @@ Any failure shows a toast (`Import failed: canvas.viewport.zoom: Number must be 
 
 The imported state is saved to IndexedDB by the normal debounced persistence.
 
-## 5. Workspace file (`format: "canvasgpt-workspace"`)
+## 5. Workspace file (`format: "canvasgpt-workspace"`, `schemaVersion: 1`)
 
-See the workspace section added with multi-canvas support below.
+A folder export, or a whole-workspace export, is a single file:
+
+```jsonc
+{
+  "format": "canvasgpt-workspace",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-05T14:03:11.000Z",
+  "appVersion": "0.0.1",
+  "name": "Books",                         // exported folder name, or "Workspace"
+  "tree": {
+    "nodes": [                             // flat list; parentId null = top level of this export
+      { "id": "f1", "type": "folder", "name": "Fiction", "parentId": null },
+      { "id": "c1", "type": "canvas", "name": "Dune",    "parentId": "f1" }
+    ]
+  },
+  "canvases": {                            // one entry per canvas node, keyed by node id
+    "c1": {
+      "canvas": { "blocks": {}, "blockOrder": [], "connections": [], "viewport": { "x": 0, "y": 0, "zoom": 1 } },
+      "agent":  { "book": { "rootId": null, "currentChapterId": null, "notesSinceSynthesis": 0 } },
+      "lastActive": 1764943391000          // optional, informational
+    }
+  }
+}
+```
+
+`canvas` and `agent` have exactly the same shape as in a canvas file (§1).
+
+**Validation:** the same zod schemas as a canvas file, plus tree checks: unique node ids, every parent exists and is a folder, no cycles, and every canvas node has a `canvases` entry that passes the canvas integrity checks.
+
+**Migrations:** the same `migrate()` chain with its own step table, `WORKSPACE_MIGRATIONS` (`client/src/lib/io/workspaceFile.ts`). v1 is current and migrating it is the identity. Newer files are rejected.
+
+**Import** recreates the tree inside a **new top-level folder** named after the file's `name`, so nothing existing is overwritten. Every folder and canvas node gets a fresh id. Block and connection ids inside each canvas are kept as they are, because blocks are scoped to their own canvas and can't collide across canvases. Imported canvases get `lastActive = now`, since an import counts as activity.
+
+## 6. Local storage layout (for reference)
+
+IndexedDB (`idb-keyval` default store):
+
+| Key | Value |
+|---|---|
+| `canvasgpt-workspace` | workspace index `{version:1, nodes:{id→{id,type,name,parentId,createdAt,updatedAt,lastActive?}}, lastOpenedId}` |
+| `canvas:<id>` | one canvas: `{version:1, lastActive, viewport, blocks, blockOrder, connections, selectedBlockIds, selectedConnectionId, book}` |
+| `canvasgpt-canvas-state` | legacy single-canvas save. On first load it is moved into a canvas named "My Canvas" (its `lastActive` is kept), then deleted |

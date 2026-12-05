@@ -1,6 +1,7 @@
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useUIStore } from '@/stores/ui.store';
+import { setBeforeSwitch } from '@/stores/workspace.store';
 import { createOfflineLLM, createXaiLLM } from './llm';
 import { processInput, type ProcessResult } from './pipeline';
 import type { LLMClient } from './types';
@@ -39,6 +40,9 @@ export function panTo(id: string) {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+
+// The agent acts on the open canvas only: switching waits for queued turns to finish first.
+setBeforeSwitch(() => queue);
 
 /** Serialised entry point for the input bar: notes are processed strictly in order. */
 export function submitInput(text: string): Promise<ProcessResult | null> {
