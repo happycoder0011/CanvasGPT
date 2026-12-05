@@ -3,7 +3,7 @@ import { Mic, MicOff, CornerDownLeft, Loader2, Lock, KeyRound } from 'lucide-rea
 import { useUIStore } from '@/stores/ui.store';
 import { useAgentReady } from '@/hooks/useAgentReady';
 import { submitInput } from '@/lib/agent/runtime';
-import { speechSupported, useDictation } from '@/hooks/useDictation';
+import { useDictation } from '@/hooks/useDictation';
 import { cn } from '@/lib/utils';
 
 /**
@@ -23,23 +23,31 @@ export function AgentInputBar() {
   const { ready, hasConfiguredProvider, offlineOk, keyRejected, rejectedLabel, activeLabel, activeModel, openKeySettings, setOfflineOk } = useAgentReady();
   const inputRef = useRef<HTMLInputElement>(null);
   const dictation = useDictation((text) => void submitInput(text));
-  const canDictate = speechSupported() && ready;
   const locked = !ready;
+  const listening = dictation.active;
 
   const submit = () => {
     if (!ready) return;
+    if (dictation.active) {
+      void dictation.stop({ commit: true });
+      return;
+    }
     const text = value.trim();
     if (!text) return;
     setValue('');
     void submitInput(text);
   };
 
-  const live = dictation.active ? `${dictation.buffer} ${dictation.interim}`.trim() : '';
+  const live = listening ? `${dictation.buffer} ${dictation.interim}`.trim() : '';
   const placeholder = locked
     ? 'Add an AI key to start'
-    : dictation.active
-      ? 'Listening… pause or say "next note" to add it'
-      : 'Type a note, "Ch 3: …", or /command… Enter to add';
+    : dictation.status === 'downloading' && dictation.downloadLabel
+      ? dictation.downloadLabel
+      : dictation.status === 'transcribing'
+        ? 'transcribing…'
+        : listening
+          ? 'Listening… pause or say "next note" to add it'
+          : 'Type a note, "Ch 3: …", or /command… Enter to add';
 
   const statusTitle = locked
     ? 'Add an AI key in Settings to use the map agent'
@@ -78,12 +86,20 @@ export function AgentInputBar() {
           aria-label="Add a note or ask the agent"
           aria-disabled={locked}
           disabled={locked}
-          value={locked ? '' : (dictation.active ? live : value)}
-          readOnly={dictation.active}
+          value={locked ? '' : (listening ? live : value)}
+          readOnly={listening}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === 'Escape') inputRef.current?.blur();
+            if (e.key === 'Enter' && listening) {
+              e.preventDefault();
+              void dictation.stop({ commit: true });
+              return;
+            }
+            if (e.key === 'Escape') {
+              if (listening) void dictation.stop({ commit: false }).then((leftover) => { if (leftover) setValue(leftover); });
+              inputRef.current?.blur();
+            }
           }}
           placeholder={placeholder}
           className={cn(
@@ -111,17 +127,26 @@ export function AgentInputBar() {
           </button>
         )}
         {busy && <Loader2 data-testid="agent-busy" className="w-4 h-4 text-canvas-accent animate-spin shrink-0" />}
-        {canDictate && (
-          <button
-            type="button"
-            aria-label={dictation.active ? 'Stop dictation' : 'Dictate notes'}
-            title={dictation.active ? 'Stop dictation' : 'Dictate (session mode)'}
-            onClick={dictation.toggle}
-            className={cn('p-2 rounded-xl transition-colors', dictation.active ? 'bg-red-500/20 text-red-400 animate-pulse' : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30')}
-          >
-            {dictation.active ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-          </button>
-        )}
+        <button
+          type="button"
+          data-testid="agent-mic"
+          data-state={dictation.status === 'downloading' ? 'downloading' : dictation.status === 'transcribing' ? 'transcribing' : listening ? 'listening' : 'idle'}
+          aria-pressed={listening}
+          aria-label={locked ? 'Add a key to use the microphone' : listening ? 'Stop dictation' : 'Dictate notes'}
+          title={locked
+            ? 'Add an AI key or continue without AI to dictate. On a Mac you can also press Fn twice for system dictation.'
+            : listening
+              ? 'Stop dictation and add the note'
+              : 'Dictate notes. Chrome and Safari use built-in speech; Brave and others transcribe on this device (a one-time model download). On a Mac you can also press Fn twice for system dictation.'}
+          onClick={() => { if (locked) openKeySettings(); else dictation.toggle(); }}
+          className={cn(
+            'p-2 rounded-xl transition-colors',
+            listening ? 'bg-red-500/20 text-red-400 animate-pulse' : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30',
+            locked && 'opacity-60',
+          )}
+        >
+          {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+        </button>
         {locked ? (
           <button
             type="button"
@@ -173,7 +198,19 @@ export function AgentInputBar() {
         </div>
       )}
       <div className="h-5 flex flex-col items-center" aria-live="polite" data-testid="agent-status">
-        {dictation.error && <span className="text-[11px] text-red-400">Mic: {dictation.error}</span>}
+        {dictation.downloadLabel && !dictation.error && (
+          <span data-testid="agent-mic-progress" className="text-[11px] text-canvas-muted">{dictation.downloadLabel}</span>
+        )}
+        {dictation.error?.message && (
+          <span data-testid="agent-mic-error" className="text-[11px] text-red-400 flex items-center gap-2">
+            {dictation.error.message}
+            {dictation.error.offerAddKey && (
+              <button type="button" data-testid="voice-add-key" className="text-canvas-accent hover:underline" onClick={dictation.openVoiceSettings}>
+                Add key
+              </button>
+            )}
+          </span>
+        )}
         {toasts.slice(-1).map((t) => (
           <span
             key={t.id}

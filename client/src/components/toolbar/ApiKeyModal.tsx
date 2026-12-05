@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSettingsStore, type AIProvider } from '@/stores/settings.store';
+import { DICTATION_LANGS, pickVoiceModel, type VoiceQuality } from '@/lib/speech/models';
 import { Key, X, Eye, EyeOff, Check, Zap, Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AgentProviderSettings } from './AgentProviderSettings';
@@ -207,8 +208,142 @@ export function ApiKeyModal() {
             </div>
           )}
           <AgentProviderSettings />
+          <VoiceSettings />
         </div>
       </div>
+    </div>
+  );
+}
+
+function VoiceSettings() {
+  const dictationLang = useSettingsStore((s) => s.dictationLang);
+  const setDictationLang = useSettingsStore((s) => s.setDictationLang);
+  const voiceQuality = useSettingsStore((s) => s.voiceQuality);
+  const setVoiceQuality = useSettingsStore((s) => s.setVoiceQuality);
+  const cloudTranscription = useSettingsStore((s) => s.cloudTranscription);
+  const setCloudTranscription = useSettingsStore((s) => s.setCloudTranscription);
+  const settingsFocus = useSettingsStore((s) => s.settingsFocus);
+  const showSettings = useSettingsStore((s) => s.showSettings);
+  const savedOpenai = useSettingsStore((s) => s.keys.openai ?? '');
+  const savedGroq = useSettingsStore((s) => s.keys.groq ?? '');
+  const setProviderKey = useSettingsStore((s) => s.setProviderKey);
+  const [openai, setOpenai] = useState('');
+  const [groq, setGroq] = useState('');
+  const openaiRef = useRef<HTMLInputElement>(null);
+  const model = pickVoiceModel(voiceQuality, dictationLang);
+  const langs = Array.from(new Set([...DICTATION_LANGS, dictationLang].filter(Boolean)));
+
+  useEffect(() => {
+    if (showSettings && (settingsFocus === 'voice-key' || settingsFocus === 'voice')) {
+      const t = window.setTimeout(() => {
+        openaiRef.current?.scrollIntoView({ block: 'center' });
+        if (settingsFocus === 'voice-key') openaiRef.current?.focus();
+      }, 50);
+      return () => window.clearTimeout(t);
+    }
+  }, [showSettings, settingsFocus]);
+
+  return (
+    <div data-testid="voice-settings" className="space-y-2.5 pt-3 border-t border-canvas-border/30">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-canvas-text">Voice</span>
+        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-canvas-border/30 text-canvas-muted">
+          {model.label} · ~{model.approxMB} MB
+        </span>
+      </div>
+      <label className="block text-[10px] text-canvas-muted">
+        Language
+        <select
+          data-testid="dictation-lang"
+          aria-label="Dictation language"
+          value={langs.includes(dictationLang) ? dictationLang : 'en-US'}
+          onChange={(e) => setDictationLang(e.target.value)}
+          className="mt-1 w-full bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50"
+        >
+          {langs.map((code) => (
+            <option key={code} value={code}>
+              {code === 'en-IN' ? 'English (India)' : code === 'en-US' ? 'English (US)' : code === 'hi-IN' ? 'Hindi (India)' : code}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div>
+        <span className="block text-[10px] text-canvas-muted mb-1">Voice model</span>
+        <div className="flex gap-2" data-testid="voice-quality" role="group" aria-label="Voice model">
+          {([
+            { id: 'fast' as VoiceQuality, label: 'Fast', hint: 'On-device, smaller download' },
+            { id: 'accurate' as VoiceQuality, label: 'Accurate', hint: 'Larger download, better quality' },
+          ]).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              data-testid={`voice-quality-${opt.id}`}
+              onClick={() => setVoiceQuality(opt.id)}
+              className={cn(
+                'flex-1 px-3 py-2 rounded-lg border text-left transition-colors',
+                voiceQuality === opt.id
+                  ? 'border-canvas-accent/50 bg-canvas-accent/5'
+                  : 'border-canvas-border/30 hover:border-canvas-border/60',
+              )}
+            >
+              <span className={cn('block text-xs font-medium', voiceQuality === opt.id ? 'text-canvas-text' : 'text-canvas-muted')}>{opt.label}</span>
+              <span className="block text-[10px] text-canvas-muted/70 mt-0.5">{opt.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
+        Chrome and Safari use built-in speech recognition for free. Brave (and other browsers) transcribe on this device — the first use downloads a model from Hugging Face and caches it. The Grok key is never used for voice. On a Mac you can also press Fn twice for system dictation.
+      </p>
+      <label className="flex items-start gap-2 text-[11px] text-canvas-muted cursor-pointer">
+        <input
+          data-testid="cloud-transcription"
+          type="checkbox"
+          className="mt-0.5"
+          checked={cloudTranscription}
+          onChange={(e) => setCloudTranscription(e.target.checked)}
+        />
+        <span>Use cloud transcription with my OpenAI or Groq key</span>
+      </label>
+      {cloudTranscription && (
+        <div className="space-y-2">
+          <div className="relative">
+            <input
+              ref={openaiRef}
+              data-testid="openai-key-input"
+              aria-label="OpenAI API key for voice"
+              type="password"
+              value={openai}
+              onChange={(e) => setOpenai(e.target.value)}
+              placeholder={savedOpenai ? `OpenAI key …${savedOpenai.slice(-4)}` : 'OpenAI key (sk-…)'}
+              className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          </div>
+          <div className="relative">
+            <input
+              data-testid="groq-key-input"
+              aria-label="Groq API key for voice"
+              type="password"
+              value={groq}
+              onChange={(e) => setGroq(e.target.value)}
+              placeholder={savedGroq ? `Groq key …${savedGroq.slice(-4)}` : 'Groq key (gsk-…)'}
+              className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          </div>
+          <button
+            type="button"
+            className="w-full py-2 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90"
+            onClick={() => {
+              if (openai.trim()) { setProviderKey('openai', openai.trim()); setOpenai(''); }
+              if (groq.trim()) { setProviderKey('groq', groq.trim()); setGroq(''); }
+            }}
+          >
+            Save voice keys
+          </button>
+        </div>
+      )}
     </div>
   );
 }

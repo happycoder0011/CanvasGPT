@@ -21,7 +21,7 @@ const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 const shot = (page, name) => page.screenshot({ path: join(OUT, `${name}.png`) });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();
 const errors = [];
@@ -865,6 +865,85 @@ const optionTexts = (pg) => pg.$$eval('[data-testid=provider-select] option', (o
   const pagesB = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [mapPdf]).toString())?.[1]);
   const textB = execFileSync('pdftotext', ['-layout', mapPdf, '-']).toString();
   check('map overview option adds exactly one page', pagesB === pagesA + 1 && /Map overview/.test(textB), `${pagesA} -> ${pagesB}`);
+}
+
+// ── Dictation: mocked Web Speech types into the input and submits ──
+{
+  const ctxD = await browser.newContext({ viewport: { width: 1400, height: 900 }, permissions: ['microphone'] });
+  await ctxD.addInitScript(() => {
+    localStorage.setItem('canvasgpt_offline_ok', '1');
+    class MockSR {
+      continuous = false;
+      interimResults = false;
+      lang = '';
+      onresult = null;
+      onerror = null;
+      onend = null;
+      start() {
+        const transcript = 'Habits are the compound interest of self improvement';
+        const result = [{ transcript, 0: { transcript }, isFinal: true, length: 1 }];
+        result.isFinal = true;
+        result[0] = { transcript };
+        const results = [result];
+        queueMicrotask(() => this.onresult?.({ resultIndex: 0, results }));
+      }
+      stop() { queueMicrotask(() => this.onend?.()); }
+    }
+    window.SpeechRecognition = MockSR;
+    window.webkitSpeechRecognition = MockSR;
+  });
+  const pd = await ctxD.newPage();
+  await pd.goto(URL);
+  await pd.waitForSelector('[data-testid=agent-mic]');
+  await pd.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pd.waitForTimeout(300);
+  check('mic is shown once the input is unlocked', await pd.locator('[data-testid=agent-mic]').isVisible());
+  await pd.click('[data-testid=agent-mic]');
+  await pd.waitForFunction(() => (document.querySelector('[data-testid=agent-input]')?.value || '').includes('Habits'), null, { timeout: 5000 });
+  const live = await pd.locator('[data-testid=agent-input]').inputValue();
+  check('native dictation types into the input', /Habits are the compound interest/.test(live), live);
+  const before = await pd.evaluate(() => Object.keys(window.__canvasgpt.canvas.getState().blocks).length);
+  await pd.press('[data-testid=agent-input]', 'Enter');
+  await pd.waitForFunction(() => !document.querySelector('[data-testid=agent-busy]'));
+  await pd.waitForTimeout(200);
+  const after = await pd.evaluate(() => Object.keys(window.__canvasgpt.canvas.getState().blocks).length);
+  check('Enter during dictation submits the note', after > before, `${before} -> ${after}`);
+  await pd.screenshot({ path: join(OUT, 'mic-native.png') });
+  await ctxD.close();
+}
+
+// ── Dictation: Brave skips native speech and uses the on-device path ──
+{
+  const ctxB = await browser.newContext({ viewport: { width: 1400, height: 900 }, permissions: ['microphone'] });
+  await ctxB.addInitScript(() => {
+    localStorage.setItem('canvasgpt_offline_ok', '1');
+    Object.defineProperty(navigator, 'brave', { value: { isBrave: async () => true }, configurable: true });
+    // Brave still exposes the ctor, but the backend is blocked (network error).
+    class MockSR {
+      onresult = null; onerror = null; onend = null;
+      start() { queueMicrotask(() => this.onerror?.({ error: 'network' })); }
+      stop() {}
+    }
+    window.SpeechRecognition = MockSR;
+    window.webkitSpeechRecognition = MockSR;
+  });
+  const pb = await ctxB.newPage();
+  await pb.goto(URL);
+  await pb.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pb.waitForTimeout(300);
+  await pb.evaluate(() => window.__canvasgpt.speech.setMockOnDeviceTranscriber(async () => 'On-device notes from Brave'));
+  await pb.click('[data-testid=agent-mic]');
+  await pb.waitForTimeout(400);
+  const toast = await pb.locator('[data-testid=agent-status]').textContent();
+  check('Brave shows an on-device fallback message, not a silent failure', /Brave blocks built-in speech recognition/i.test(toast ?? ''), toast);
+  const state = await pb.locator('[data-testid=agent-mic]').getAttribute('data-state');
+  check('Brave mic enters a listening or transcribing state', state === 'listening' || state === 'downloading' || state === 'transcribing', state);
+  await pb.evaluate(() => window.__canvasgpt.speech.injectTranscript('On-device notes from Brave'));
+  await pb.waitForFunction(() => (document.querySelector('[data-testid=agent-input]')?.value || '').includes('On-device notes'), null, { timeout: 5000 });
+  const typed = await pb.locator('[data-testid=agent-input]').inputValue();
+  check('Brave on-device path puts text in the input', /On-device notes from Brave/.test(typed), typed);
+  await pb.screenshot({ path: join(OUT, 'mic-brave.png') });
+  await ctxB.close();
 }
 
 await browser.close();
