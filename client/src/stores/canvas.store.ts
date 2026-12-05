@@ -45,7 +45,7 @@ interface CanvasState {
   pushSnapshot: (label: string) => void;
   undo: () => string | null;
   addBlockAtViewportCenter: (type: BlockType, content?: string, screen?: Size) => string;
-  updateBlock: (id: string, updates: Partial<Pick<Block, 'content' | 'position' | 'size' | 'meta'>>) => void;
+  updateBlock: (id: string, updates: Partial<Pick<Block, 'content' | 'position' | 'size' | 'meta' | 'source' | 'collapsed'>>) => void;
   removeBlock: (id: string) => void;
   /** User/agent-facing delete: removes the block and its edges; undoable unless `undoable: false`. */
   deleteBlock: (id: string, opts?: { undoable?: boolean; label?: string }) => boolean;
@@ -79,6 +79,7 @@ interface CanvasState {
 export interface AddBlockOptions {
   size?: Size;
   meta?: Record<string, unknown>;
+  source?: string;
 }
 
 export interface CanvasSnapshot {
@@ -158,6 +159,7 @@ export const useCanvasStore = create<CanvasState>()(
           size,
           content: content ?? defaultContent(type),
           meta: { ...(opts?.meta ?? {}) },
+          source: opts?.source,
           createdAt: now,
           updatedAt: now,
         };
@@ -309,6 +311,7 @@ export const useCanvasStore = create<CanvasState>()(
           newBlock.size = { ...block.size };
           newBlock.meta = { ...block.meta };
           newBlock.collapsed = block.collapsed;
+          newBlock.source = block.source;
         }
       });
 

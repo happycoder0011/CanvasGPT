@@ -28,6 +28,8 @@ export interface Block {
   meta: Record<string, unknown>;
   /** When true, the block draws as a title-bar strip; size.height is the expanded height. */
   collapsed?: boolean;
+  /** Raw dictation or typed input this note was distilled from. Omitted from the PDF. */
+  source?: string;
   createdAt: number;
   updatedAt: number;
 }

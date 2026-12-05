@@ -16,6 +16,7 @@ export interface RunAgentOptions {
   maxSteps?: number;
   store?: typeof useCanvasStore;
   screen?: { width: number; height: number };
+  rawInput?: string;
   onStep?: (e: AgentStepEvent) => void;
 }
 
@@ -55,7 +56,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentRunResult> {
     messages.push({ role: 'assistant', content: res.content ?? null, tool_calls: calls });
     let anyOk = false;
     for (const call of calls) {
-      const result = executeTool(call.function.name, call.function.arguments, { store, effects, screen: opts.screen });
+      const result = executeTool(call.function.name, call.function.arguments, { store, effects, screen: opts.screen, rawInput: opts.rawInput });
       if (result.ok) anyOk = true;
       else errors.push(`${call.function.name}: ${result.error}`);
       opts.onStep?.({

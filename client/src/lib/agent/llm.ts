@@ -1,6 +1,7 @@
 import type { ChatMessage, LLMClient, LLMResponse, ToolCall } from './types';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { localBookSummary, localChapterSummary } from './synthesis';
+import { distillInput, formatNoteContent } from './distill';
 
 export const XAI_DEFAULT_MODEL = 'grok-4.7';
 export const AGENT_ENDPOINT = '/api/agent/chat';
@@ -96,26 +97,56 @@ export function createOfflineLLM(store = useCanvasStore): LLMClient {
     try { hints = JSON.parse(extractTag(user, 'hints') ?? '{}'); } catch { /* ignore */ }
 
     if (last.role === 'tool') {
-      // Second round: optionally add one semantic link from the new node to the best match.
+      // After creates: link split nodes in order, and optionally to the best existing match.
       const prev = [...messages].reverse().find((m) => m.role === 'assistant') as ChatMessage | undefined;
-      const created = prev?.tool_calls?.find((c) => c.function.name === 'create_block');
-      const already = messages.some((m) => m.tool_calls?.some((c) => c.function.name === 'connect'));
-      if (created && !already) {
-        let newId: string | undefined;
-        try { newId = JSON.parse(last.content ?? '{}').id; } catch { /* ignore */ }
-        const best = hints.matches?.find((m) => m.score >= 0.3 && m.id !== hints.currentChapter?.id);
-        if (newId && best && best.id !== newId) {
-          return { content: null, tool_calls: [call('connect', { fromId: newId, toId: best.id, relation: EDGE_FOR[hints.guess ?? ''] ?? 'relates-to' })] };
+      const created = prev?.tool_calls?.filter((c) => c.function.name === 'create_block') ?? [];
+      const already = messages.some((m) => m.role === 'assistant' && m.tool_calls?.some((c) => c.function.name === 'connect'));
+      if (created.length && !already) {
+        const asstIdx = messages.lastIndexOf(prev!);
+        const results = messages.slice(asstIdx + 1).filter((m) => m.role === 'tool');
+        const ids: string[] = [];
+        for (const m of results) {
+          try {
+            const parsed = JSON.parse(m.content ?? '{}') as { id?: string };
+            if (parsed.id) ids.push(parsed.id);
+          } catch { /* ignore */ }
         }
+        const calls: ToolCall[] = [];
+        for (let i = 0; i < ids.length - 1; i++) {
+          calls.push(call('connect', { fromId: ids[i], toId: ids[i + 1], relation: 'leads-to' }));
+        }
+        const best = hints.matches?.find((m) => m.score >= 0.3 && m.id !== hints.currentChapter?.id && !ids.includes(m.id));
+        if (ids[0] && best) {
+          calls.push(call('connect', { fromId: ids[0], toId: best.id, relation: EDGE_FOR[hints.guess ?? ''] ?? 'relates-to' }));
+        }
+        if (calls.length) return { content: null, tool_calls: calls };
       }
       return { content: 'done' };
     }
 
-    if (hints.likelyDuplicate) {
-      return { content: null, tool_calls: [call('update_block', { id: hints.likelyDuplicate.id, append: note })] };
+    const distilled = distillInput(note);
+    if (hints.likelyDuplicate && distilled.length <= 1) {
+      const d = distilled[0];
+      const args: Record<string, unknown> = { id: hints.likelyDuplicate.id, source: note };
+      if (d) {
+        args.append = formatNoteContent(d);
+        if (d.title) args.title = d.title;
+      } else {
+        args.append = note;
+      }
+      return { content: null, tool_calls: [call('update_block', args)] };
     }
-    const args: Record<string, unknown> = { kind: hints.guess ?? 'idea', content: note };
-    if (hints.currentChapter) args.parentId = hints.currentChapter.id;
-    return { content: null, tool_calls: [call('create_block', args)] };
+
+    const calls: ToolCall[] = distilled.map((d) => {
+      const args: Record<string, unknown> = {
+        kind: d.kind ?? hints.guess ?? 'idea',
+        content: formatNoteContent(d),
+        title: d.title,
+        source: d.source || note,
+      };
+      if (hints.currentChapter) args.parentId = hints.currentChapter.id;
+      return call('create_block', args);
+    });
+    return calls.length ? { content: null, tool_calls: calls } : { content: 'empty note' };
   };
 }

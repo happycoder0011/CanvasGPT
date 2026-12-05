@@ -27,6 +27,7 @@ CanvasGPT exports are plain, pretty-printed UTF-8 JSON, so they can be diffed, v
         "position": { "x": 0, "y": 0 },        // canvas coordinates (px at zoom 1)
         "size": { "width": 300, "height": 140 }, // stored (expanded) size; kept if the block is collapsed
         "collapsed": true,                     // optional, default false: on-canvas title-bar strip; size.height is restored on expand
+        "source": "So basically, umm, …",     // optional raw dictation; shown via "Show original", omitted from the PDF
         "content": "# Atomic Habits",          // markdown / code / mermaid / table md; drawings: PNG data URL
         "meta": {                              // free-form; known keys below
           "kind": "book",                      // note kind (book, chapter, quote, idea, person, event, definition,

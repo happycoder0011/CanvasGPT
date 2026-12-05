@@ -3,6 +3,7 @@ import { DEFAULT_BLOCK_SIZES, useCanvasStore } from '@/stores/canvas.store';
 import { KIND_META, NOTE_KINDS, RELATIONS, isNoteKind, isRelation } from '@/lib/notes/kinds';
 import { deriveTitle, parseChapterMarker } from '@/lib/notes/heuristics';
 import { findDuplicate, lexicalMatches, similarity } from '@/lib/notes/merge';
+import { mergeSource } from './distill';
 import { placeChild } from '@/lib/layout';
 import { staggerPosition, viewportCenter } from '@/lib/geometry';
 import { nodeTitle, serializeCanvas, shortId, SHORT_ID_LEN } from './serialize';
@@ -34,6 +35,7 @@ const SCHEMAS = {
     parentId: ref.optional(),
     relation: relationField.optional(),
     allowDuplicate: z.boolean().optional(),
+    source: z.string().optional(),
   }),
   connect: z.object({ fromId: ref, toId: ref, relation: relationField.optional(), label: text.optional() }),
   update_block: z.object({
@@ -42,7 +44,8 @@ const SCHEMAS = {
     append: text.optional(),
     title: text.optional(),
     kind: kindField.optional(),
-  }).refine((a) => a.content !== undefined || a.append || a.title || a.kind, 'provide at least one of content, append, title, kind'),
+    source: z.string().optional(),
+  }).refine((a) => a.content !== undefined || a.append || a.title || a.kind || a.source, 'provide at least one of content, append, title, kind, source'),
   delete_block: z.object({ id: ref }),
   move_block: z.object({ id: ref, x: z.coerce.number().finite(), y: z.coerce.number().finite() }),
   auto_layout: z.object({ rootId: ref.optional(), direction: z.enum(['LR', 'TB']).optional() }),
@@ -88,6 +91,7 @@ export function normaliseRelation(v: string): Relation {
     'quote': 'quotes', 'quoted-by': 'quotes', 'define': 'defines', 'answer': 'answers',
     'summary': 'summarizes', 'summarises': 'summarizes', 'child': 'contains', 'parent': 'contains', 'has': 'contains',
     'related': 'relates-to', 'related-to': 'relates-to', 'relates': 'relates-to', 'see-also': 'relates-to', 'mentions': 'about',
+    'part-of': 'contains', 'partof': 'contains', 'is-part-of': 'contains', 'belongs-to': 'contains', 'contrast': 'contradicts', 'contrasts': 'contradicts',
   };
   return alias[r] ?? 'relates-to';
 }
@@ -106,11 +110,12 @@ export const TOOL_DEFS: ToolDef[] = [
   fn('create_block', 'Create one atomic node and link it from its parent. Edges point parent → child; `relation` describes the child\'s role (contains for book/chapter parents). Near-duplicates of an existing node of the same kind are merged into it automatically.', {
     kind: { type: 'string', enum: NOTE_KINDS, description: 'Knowledge kind. Prefer this for reading notes.' },
     type: { type: 'string', enum: [...BLOCK_TYPES], description: 'Raw block type for non-note content (code, diagram, table, drawing).' },
-    content: { type: 'string', description: 'Body text (markdown). For quotes: the exact quote, then " — speaker" if known.' },
-    title: { type: 'string', description: 'Short title (≤ 8 words). Concept cards: one-sentence claim.' },
+    content: { type: 'string', description: 'Distilled body: 1–3 markdown bullets, 25 words or fewer in total. For quotes: the exact quote verbatim, then " — speaker" if known (the cap does not apply to quoted words).' },
+    title: { type: 'string', description: 'Short claim, 6 words or fewer.' },
     parentId: { type: 'string', description: `${idDesc} Defaults to the current chapter, then the book root.` },
     relation: { type: 'string', enum: RELATIONS },
     allowDuplicate: { type: 'boolean', description: 'Only true if the user explicitly wants a second copy.' },
+    source: { type: 'string', description: 'Raw dictation or typed input this note was distilled from. Always pass the original words.' },
   }, ['content']),
   fn('connect', 'Add a typed, directed edge between two existing nodes (e.g. example → idea "example-of", quote → idea "supports"). Re-connecting an existing pair just updates its relation.', {
     fromId: { type: 'string', description: idDesc }, toId: { type: 'string', description: idDesc },
@@ -118,8 +123,9 @@ export const TOOL_DEFS: ToolDef[] = [
   }, ['fromId', 'toId']),
   fn('update_block', 'Edit a node. Use `append` to merge a new note into an existing node instead of creating a duplicate.', {
     id: { type: 'string', description: idDesc }, content: { type: 'string', description: 'Replace the whole body.' },
-    append: { type: 'string', description: 'Text to add as a new paragraph.' }, title: { type: 'string' },
+    append: { type: 'string', description: 'A distilled bullet (not the ramble) to add to the body.' }, title: { type: 'string' },
     kind: { type: 'string', enum: NOTE_KINDS },
+    source: { type: 'string', description: 'Raw dictation to retain on the node (appended to any existing source).' },
   }, ['id']),
   fn('delete_block', 'Delete a node and its edges. Only when the user asks or when removing your own mistake.', { id: { type: 'string', description: idDesc } }, ['id']),
   fn('move_block', 'Move a node to canvas coordinates. Prefer auto_layout.', { id: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' } }, ['id', 'x', 'y']),
@@ -201,6 +207,8 @@ export interface ToolContext {
   store: Store;
   effects: ToolEffects;
   screen?: { width: number; height: number };
+  /** Raw incoming note, used as `source` when the tool call omits it. */
+  rawInput?: string;
 }
 
 export function executeTool(name: string, rawArgs: unknown, ctx: ToolContext): ToolResult {
@@ -350,7 +358,9 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
       if (dup) {
         const b = s.blocks[dup.id]!;
         const already = similarity(a.content, b.content) > 0.85 || b.content.includes(a.content);
-        if (!already) s.updateBlock(b.id, { content: `${b.content}\n\n${a.content}` });
+        const source = mergeSource(b.source, a.source || ctx.rawInput);
+        if (!already) s.updateBlock(b.id, { content: `${b.content}\n\n${a.content}`, source });
+        else if (source && source !== b.source) s.updateBlock(b.id, { source });
         ctx.effects.updated.push(b.id);
         ctx.effects.log.push(`Merged into ${label(b)}`);
         return { ok: true, id: shortId(b.id), merged: true, note: `near-duplicate of existing ${kind} (score ${dup.score}); appended instead` };
@@ -378,7 +388,9 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
     if (kind) meta.kind = kind;
     if (title) meta.title = title;
     if (chapterId) meta.chapterId = chapterId;
-    const id = ctx.store.getState().addBlock(type, pos, a.content, { size: { ...size }, meta });
+    const retainSource = kind && kind !== 'summary';
+    const source = retainSource ? (a.source || ctx.rawInput) : a.source;
+    const id = ctx.store.getState().addBlock(type, pos, a.content, { size: { ...size }, meta, source });
     ctx.effects.created.push(id);
     let relation: Relation | undefined;
     if (parent) {
@@ -431,7 +443,9 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
     const meta = { ...b.meta };
     if (a.title) meta.title = a.title;
     if (a.kind) meta.kind = a.kind;
-    s.updateBlock(id, { content, meta });
+    const incoming = a.source || (a.append || a.content !== undefined ? ctx.rawInput : undefined);
+    const source = mergeSource(b.source, incoming);
+    s.updateBlock(id, { content, meta, ...(source ? { source } : {}) });
     ctx.effects.updated.push(id);
     ctx.effects.log.push(a.append ? `Added to ${label(ctx.store.getState().blocks[id])}` : `Updated ${label(ctx.store.getState().blocks[id])}`);
     return skipped ? { ok: true, note: 'append skipped: text already present' } : { ok: true };

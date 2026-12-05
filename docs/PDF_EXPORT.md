@@ -37,3 +37,4 @@ Invariants, unit-tested (including 40 random maps per run): no two boxes overlap
 - Canvas images are embedded at their natural aspect ratio, shrunk to fit the column. Remote images blocked by CORS are skipped.
 - Free-form canvas positions are not kept: the PDF is a document re-layout, not a screenshot of the canvas.
 - Collapsed blocks are printed expanded: the PDF uses the full stored content (and ignores the on-canvas title-bar strip).
+- Raw dictation stored in a block's optional `source` field is not printed; only the distilled title and body are.

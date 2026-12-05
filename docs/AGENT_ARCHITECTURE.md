@@ -1,6 +1,6 @@
 # CanvasGPT map agent: architecture
 
-The map agent turns a stream of short reading notes (typed or dictated into one input bar) into a tidy, connected knowledge map on the canvas. There is no chat panel. Everything the agent produces is a node or an edge, plus a one-line toast under the input.
+The map agent turns a stream of reading notes (typed or, often, dictated verbosely into one input bar) into a tidy, connected knowledge map on the canvas. Verbose dictation is distilled into a short title and a few tight bullets; the raw words are kept on the node as `source`. There is no chat panel. Everything the agent produces is a node or an edge, plus a one-line toast under the input.
 
 ## 1. Research summary (what the design is based on)
 
@@ -52,9 +52,9 @@ processInput()  lib/agent/pipeline.ts
 |---|---|---|
 | `get_canvas_state` | – | Compact canvas JSON |
 | `find_nodes` | `query, limit?` | Lexical search |
-| `create_block` | `kind?, type?, content, title?, parentId?, relation?, allowDuplicate?` | Creates a node under a parent (default: current chapter, else the book root). Draws the parent→child edge (`contains` under book/chapter, else a kind-specific relation). Duplicate guard: if a same-kind note scores ≥ 0.55 (quotes ≥ 0.8), the text is appended to the existing node instead. `kind:book` renames the single root; `kind:chapter` finds or creates the chapter and moves the cursor. |
+| `create_block` | `kind?, type?, content, title?, parentId?, relation?, allowDuplicate?, source?` | Creates a distilled node under a parent (default: current chapter, else the book root). Title ≤ 6 words, body 1–3 bullets ≤ 25 words (quotes verbatim). `source` stores the raw dictation. Draws the parent→child edge (`contains` under book/chapter, else a kind-specific relation). Duplicate guard: if a same-kind note scores ≥ 0.55 (quotes ≥ 0.8), the distilled text is appended instead. `kind:book` renames the single root; `kind:chapter` finds or creates the chapter and moves the cursor. |
 | `connect` | `fromId, toId, relation?, label?` | Typed, labelled edge (deduplicated) |
-| `update_block` | `id, content?, append?, title?, kind?` | Edit or merge |
+| `update_block` | `id, content?, append?, title?, kind?, source?` | Edit or merge (append a distilled bullet; `source` is appended to any existing raw dictation) |
 | `delete_block` | `id` | Same store action as the × badge (`deleteBlock`) |
 | `move_block` | `id, x, y` | |
 | `auto_layout` | `rootId?, direction?` | Layered tidy-tree |
@@ -77,18 +77,26 @@ References resolve from a full id, a ≥4-char id prefix (the canvas JSON uses 6
 
 Mic button → `useDictation`: continuous recognition shows interim and buffered text live in the input (read-only while listening). A final chunk starts a 2.5 s commit timer. Saying "next note" / "new note" commits immediately. Each commit is one `submitInput()`, and the serial queue keeps the order even when the LLM is slow. The session auto-restarts on the browser's `end` event until you press stop.
 
-## 8. Merge and dedup logic
+## 8. Distillation
+
+Dictation is treated as a capture of *relations and ideas*, not a transcript (`lib/agent/distill.ts`).
+
+* **Contract:** a title of at most 6 words, and 1–3 markdown bullets totalling at most 25 words. Fillers, hedges and spoken fluff ("so basically", "umm", "you know") are dropped. `validateDistilledNote` checks a `create_block` payload against this contract; quotes are exempt from the body cap so their wording stays verbatim.
+* **Grok:** the system prompt tells the model to distill first, put effort into classification and typed edges (supports, contradicts, example-of, causes, leads-to, contains/part-of, defines, …), pass the raw dictation as `source`, merge restatements with `update_block` (append a bullet), and split a multi-idea dictation into 2–4 linked nodes.
+* **Offline:** `createOfflineLLM` runs the same `distillInput` helper (strip fillers, keep the key sentence or clauses, truncate, split long rambles) and then the same tools, so a node still gets a short body plus a `source` field. A small "Show original" toggle on the block reveals `source`; the PDF prints only the distilled text.
+
+## 9. Merge and dedup logic
 
 1. Blocking: stemmed tokens minus stop-words, scored with `max(Jaccard, 0.9·containment)` (containment only counts when the smaller side has ≥3 tokens).
 2. The pipeline hints give the top 5 matches and a `likelyDuplicate`. The model decides between `update_block append` and `create_block`.
 3. Executor backstop: `create_block` merges same-kind near-duplicates even if the model forgot.
 4. Cross-links: the model adds at most 2 semantic edges per note, preferring links across chapters. Offline rules link to the best match scoring ≥ 0.3.
 
-## 9. Synthesis
+## 10. Synthesis
 
 After every `SYNTHESIS_EVERY` (= 5) placed notes, a synthesis turn runs: chapter summaries for chapters with ≥2 notes, then the book summary with its takeaways. Each one is upserted in place, so repeated runs don't add nodes. Offline, these are rule-based digests (key ideas, people, quotes, questions, takeaways). The full book tree is then re-laid out.
 
-## 10. Limits
+## 11. Limits
 
 * The model only sees a compact, possibly truncated view. Very large maps (>250 nodes) rely on `find_nodes`.
 * Lexical matching misses paraphrases with no word overlap. Grok catches some of these, offline rules don't.

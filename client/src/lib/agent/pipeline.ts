@@ -105,12 +105,12 @@ function mergeEffects(into: ToolEffects, from: ToolEffects) {
   if (from.laidOut) into.laidOut = true;
 }
 
-async function runWithFallback(deps: ProcessDeps, system: string, user: string, store: Store) {
+async function runWithFallback(deps: ProcessDeps, system: string, user: string, store: Store, rawInput?: string) {
   try {
-    return { run: await runAgent({ llm: deps.llm, system, user, store, screen: deps.screen, onStep: deps.onStep }) };
+    return { run: await runAgent({ llm: deps.llm, system, user, store, screen: deps.screen, rawInput, onStep: deps.onStep }) };
   } catch (e) {
     if (!deps.fallbackOnError) throw e;
-    const run = await runAgent({ llm: createOfflineLLM(store), system, user, store, screen: deps.screen, onStep: deps.onStep });
+    const run = await runAgent({ llm: createOfflineLLM(store), system, user, store, screen: deps.screen, rawInput, onStep: deps.onStep });
     const msg = e instanceof LLMError && e.status === 401 ? 'xAI key rejected' : e instanceof Error ? e.message : String(e);
     return { run, usedFallback: true, error: msg };
   }
@@ -123,7 +123,7 @@ export async function processInput(raw: string, deps: ProcessDeps): Promise<Proc
   const effects = emptyEffects();
   if (mode === 'empty') return { mode, effects, status: '' };
 
-  const ctx = { store, effects, screen: deps.screen };
+  const ctx = { store, effects, screen: deps.screen, rawInput: text };
   store.getState().pushSnapshot(`Input: ${text.slice(0, 40)}`);
 
   // Cheap, deterministic paths: no LLM round trip needed.
@@ -150,7 +150,8 @@ export async function processInput(raw: string, deps: ProcessDeps): Promise<Proc
     }
   }
 
-  const { run, usedFallback, error } = await runWithFallback(deps, SYSTEM_PROMPT, buildUserMessage(mode, body, store), store);
+  ctx.rawInput = body;
+  const { run, usedFallback, error } = await runWithFallback(deps, SYSTEM_PROMPT, buildUserMessage(mode, body, store), store, body);
   mergeEffects(effects, run.effects);
 
   let synthesized = false;

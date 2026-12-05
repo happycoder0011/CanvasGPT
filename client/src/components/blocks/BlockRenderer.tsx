@@ -12,6 +12,7 @@ import { GripHorizontal, X } from 'lucide-react';
 import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
 import { ResizeHandles } from '@/components/canvas/ResizeHandles';
 import { CollapseToggle } from '@/components/canvas/CollapseToggle';
+import { SourceToggle } from '@/components/blocks/SourceToggle';
 import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 import { collapseLabel, isCollapsed, visualSize } from '@/lib/collapse';
@@ -206,6 +207,7 @@ export function BlockRenderer({ block }: BlockRendererProps) {
           {renderContent()}
         </div>
       )}
+      {block.source && !collapsed && <SourceToggle source={block.source} />}
 
       <ConnectorHandles block={block} />
       <ResizeHandles block={block} selected={isSelected} />
