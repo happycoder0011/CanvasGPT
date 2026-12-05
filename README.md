@@ -79,6 +79,12 @@ The bar at the bottom centre is the only input. Type or dictate one note at a ti
 
 Design, research and limits: [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md).
 
+## Export and import
+
+* **Export:** use the toolbar ⬇ button, or press **Cmd/Ctrl+S** for the whole canvas and **Shift+Cmd/Ctrl+S** for just the selection. You get one `<book-title-or-canvas>-YYYY-MM-DD.canvasgpt.json` file with every block (drawings embedded as data URLs), the links with their relations and labels, the viewport and the agent's book state. API keys and settings are never included.
+* **Import:** use the toolbar ⬆ button, or drop a `.canvasgpt.json` file on the canvas, then choose **Replace** (restores the file exactly, including view and agent state) or **Merge** (adds it beside your content with new ids). Invalid files are rejected with a toast and your canvas is left as it was.
+* Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md).
+
 ## Persistence
 
 Canvas blocks, links, the viewport, and the current selection are saved in **IndexedDB** (via `idb-keyval`) and restored the next time you open the app. The API key and provider still use `localStorage`.

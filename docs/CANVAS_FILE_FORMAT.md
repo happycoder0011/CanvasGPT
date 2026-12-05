@@ -1,0 +1,98 @@
+# CanvasGPT file format (`.canvasgpt.json`)
+
+CanvasGPT exports are plain, pretty-printed UTF-8 JSON, so they can be diffed, versioned and stored anywhere. Two formats share one versioning scheme:
+
+| `format` | What it holds | Produced by |
+|---|---|---|
+| `canvasgpt` | one canvas (or a selection of one) | Export → Canvas / Selection, Cmd/Ctrl+S, Shift+Cmd/Ctrl+S |
+| `canvasgpt-workspace` | a folder or the whole workspace: the folder tree plus every canvas in it | sidebar → Export folder / Export workspace (see §5) |
+
+**Never included:** API keys (Anthropic, xAI), provider/model settings, or any other `localStorage` setting. Files are safe to share.
+
+## 1. Canvas file (`format: "canvasgpt"`, `schemaVersion: 1`)
+
+```jsonc
+{
+  "format": "canvasgpt",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-05T14:03:11.000Z",   // ISO 8601, UTC
+  "appVersion": "0.0.1",                       // client package.json version
+  "name": "Atomic Habits",                     // optional: canvas name
+  "partial": true,                             // optional: only present for "export selection"
+  "canvas": {
+    "blocks": {                                // keyed by block id; key === block.id
+      "b1": {
+        "id": "b1",
+        "type": "text",                        // text | code | note | diagram | table | drawing
+        "position": { "x": 0, "y": 0 },        // canvas coordinates (px at zoom 1)
+        "size": { "width": 300, "height": 140 },
+        "content": "# Atomic Habits",          // markdown / code / mermaid / table md; drawings: PNG data URL
+        "meta": {                              // free-form; known keys below
+          "kind": "book",                      // note kind (book, chapter, quote, idea, person, event, definition,
+                                               //   example, question, reflection, takeaway, summary, answer)
+          "title": "Atomic Habits",
+          "chapterId": "b2",                   // owning chapter (block id)
+          "order": 1,                          // chapter order
+          "source": "agent"                    // who created it
+        },
+        "createdAt": 1764943391000,            // epoch ms
+        "updatedAt": 1764943391000
+      }
+    },
+    "blockOrder": ["b1", "b2"],                // z-order, back to front
+    "connections": [
+      { "id": "c1", "sourceId": "b1", "targetId": "b2",
+        "relation": "contains",                // optional typed relation (see below)
+        "label": "has" }                       // optional free-text label drawn on the edge
+    ],
+    "viewport": { "x": -120, "y": 45, "zoom": 0.8 }
+  },
+  "agent": {
+    "book": {
+      "rootId": "b1",                          // book root block, or null
+      "currentChapterId": "b2",                // reading cursor, or null
+      "notesSinceSynthesis": 2,                // notes since the last summary refresh
+      "title": "Atomic Habits",                // optional book metadata
+      "author": "James Clear",
+      "lastSynthesisAt": 1764943391000         // optional epoch ms
+    }
+  }
+}
+```
+
+Relations: `contains` (structural parent edge), `supports`, `contradicts`, `example-of`, `causes`, `leads-to`, `about`, `quotes`, `defines`, `answers`, `summarizes`, `relates-to`. A missing `relation` means a plain link. Unknown `relation` strings and unknown `meta` keys are preserved, so newer files degrade gracefully.
+
+Binary data is embedded: drawing blocks store their bitmap as a `data:image/png;base64,…` URL in `content`. There are no external references.
+
+All agent state needed to resume lives in `agent.book` and in block `meta` (`kind`, `chapterId`, `order`). Summaries are ordinary blocks (`kind: "summary"`, `meta.scope`). No hidden agent memory exists outside the file.
+
+## 2. Validation on import
+
+Import runs: size limit (50 MB) → JSON parse → `format` check → **migrate** to the current schema → zod schema validation → integrity checks:
+
+* every block key equals its `id`, and positions, sizes and zoom are finite (sizes and zoom positive)
+* connection ids are unique and both ends exist
+* `blockOrder` is repaired: unknown or duplicate ids are dropped and missing ones appended
+* a book `rootId` / `currentChapterId` that points to a missing block is cleared
+
+Any failure shows a toast (`Import failed: canvas.viewport.zoom: Number must be greater than 0`) and **leaves the current canvas untouched**.
+
+## 3. Versioning and migrations
+
+`migrate(raw)` reads `schemaVersion` and applies steps `n → n+1` from `CANVAS_MIGRATIONS` (`client/src/lib/io/canvasFile.ts`) until the file reaches `CURRENT_SCHEMA_VERSION`.
+
+* **v1** is the current schema, so migrating it is the identity.
+* **v0** is the legacy raw IndexedDB snapshot (`{version, lastActive, blocks, blockOrder, connections, viewport, book?}`, no `format`). It is wrapped into a v1 file, so pre-export saves can still be imported.
+* A file with a *higher* `schemaVersion` is rejected with "file is from a newer version".
+* To change the schema, bump `CURRENT_SCHEMA_VERSION`, add the step under the previous version number, and add a test in `canvasFile.test.ts`.
+
+## 4. Import modes
+
+* **Replace** restores the file exactly: blocks, order, connections, viewport and agent/book state. The previous canvas goes on the undo stack (the viewport isn't part of the undo snapshot).
+* **Merge** gives every block and connection a fresh id and rewrites `meta` references (such as `chapterId`) through the same map. The incoming content's bounding box is placed `MERGE_GAP` (160 px) to the right of the existing content, top-aligned. Internal edges are kept. Agent/book state is adopted only if the current canvas has none; otherwise the current book stays in charge and the incoming book root is just a node. The merged blocks end up selected.
+
+The imported state is saved to IndexedDB by the normal debounced persistence.
+
+## 5. Workspace file (`format: "canvasgpt-workspace"`)
+
+See the workspace section added with multi-canvas support below.

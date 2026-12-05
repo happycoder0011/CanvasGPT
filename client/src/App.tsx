@@ -4,6 +4,8 @@ import { Toolbar } from '@/components/toolbar/Toolbar';
 import { Inspector } from '@/components/inspector/Inspector';
 import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
 import { AgentInputBar } from '@/components/agent/AgentInputBar';
+import { ImportDialog } from '@/components/io/ImportDialog';
+import { beginImport } from '@/lib/io/importExport';
 import { useKeyboard } from '@/hooks/useKeyboard';
 import { useCanvasPersistence } from '@/hooks/useCanvasPersistence';
 import { useCanvasStore } from '@/stores/canvas.store';
@@ -149,7 +151,18 @@ export default function App() {
   useSeedBlocks(ready);
 
   return (
-    <div className="w-screen h-screen bg-canvas-bg relative overflow-hidden">
+    <div
+      className="w-screen h-screen bg-canvas-bg relative overflow-hidden"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
+      }}
+      onDrop={(e) => {
+        const f = e.dataTransfer.files?.[0];
+        if (!f) return;
+        e.preventDefault();
+        void beginImport(f);
+      }}
+    >
       {/* Logo */}
       <div className="absolute top-4 left-4 z-40 flex items-center gap-2">
         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-canvas-accent to-canvas-highlight flex items-center justify-center">
@@ -165,6 +178,7 @@ export default function App() {
       <ApiKeyModal />
       <FeedbackButton />
       <AgentInputBar />
+      <ImportDialog />
     </div>
   );
 }

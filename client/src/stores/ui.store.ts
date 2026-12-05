@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import type { HandleSide } from '@/lib/layout';
 import type { Position } from '@/types';
+import type { CanvasFile } from '@/lib/io/canvasFile';
+
+export type PendingImport = { kind: 'canvas'; file: CanvasFile; filename: string };
 
 export interface Toast {
   id: number;
@@ -20,6 +23,8 @@ interface UIState {
   agentBusy: boolean;
   /** Last time the user touched the canvas directly (ms); the agent avoids panning shortly after. */
   lastUserInteraction: number;
+  pendingImport: PendingImport | null;
+  setPendingImport: (p: PendingImport | null) => void;
   markInteraction: () => void;
 
   setLinkDrag: (v: UIState['linkDrag']) => void;
@@ -40,6 +45,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   highlights: {},
   agentBusy: false,
   lastUserInteraction: 0,
+  pendingImport: null,
+  setPendingImport: (p) => set({ pendingImport: p }),
   markInteraction: () => set({ lastUserInteraction: Date.now() }),
 
   setLinkDrag: (v) => set({ linkDrag: v }),

@@ -1,3 +1,5 @@
+import { exportCanvas } from '@/lib/io/importExport';
+import { useUIStore } from '@/stores/ui.store';
 import { useEffect } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
@@ -40,7 +42,20 @@ export function shouldDeleteSelection(
   return true;
 }
 
+/** Cmd/Ctrl+S exports the canvas from anywhere (capture phase, so text inputs don't swallow it). */
+function handleSaveShortcut(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    const r = exportCanvas({ selectionOnly: e.shiftKey });
+    useUIStore.getState().toast(r.ok ? `Exported ${r.filename}` : r.error, r.ok ? 'success' : 'error');
+  }
+}
+
 export function useKeyboard() {
+  useEffect(() => {
+    window.addEventListener('keydown', handleSaveShortcut, true);
+    return () => window.removeEventListener('keydown', handleSaveShortcut, true);
+  }, []);
   useEffect(() => {
     let panPrevious: ToolMode | null = null;
 

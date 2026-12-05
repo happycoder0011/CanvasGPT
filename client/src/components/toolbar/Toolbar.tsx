@@ -18,7 +18,10 @@ import {
   RotateCcw,
   Network,
   Undo2,
+  Download,
+  Upload,
 } from 'lucide-react';
+import { beginImport, exportCanvas } from '@/lib/io/importExport';
 import { useUIStore } from '@/stores/ui.store';
 
 const tools: { mode: ToolMode; icon: React.FC<{ className?: string }>; label: string }[] = [
@@ -32,6 +35,77 @@ const tools: { mode: ToolMode; icon: React.FC<{ className?: string }>; label: st
   { mode: 'drawing', icon: Pencil, label: 'Draw (P)' },
   { mode: 'connect', icon: Spline, label: 'Connect (L)' },
 ];
+
+function ExportMenu() {
+  const [open, setOpen] = React.useState(false);
+  const hasSelection = useCanvasStore((s) => s.selectedBlockIds.length > 0);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [open]);
+  const run = (selectionOnly: boolean) => {
+    const r = exportCanvas({ selectionOnly });
+    useUIStore.getState().toast(r.ok ? `Exported ${r.filename}` : r.error, r.ok ? 'success' : 'error');
+    setOpen(false);
+  };
+  const item = 'w-full text-left px-3 py-1.5 text-xs rounded-lg hover:bg-canvas-border/30 text-canvas-text disabled:opacity-40 disabled:hover:bg-transparent';
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+        title="Export (Cmd+S)"
+        aria-label="Export"
+        aria-expanded={open}
+      >
+        <Download className="w-4 h-4" />
+      </button>
+      {open && (
+        <div role="menu" data-testid="export-menu" className="absolute top-full mt-2 right-0 w-56 p-1 bg-canvas-surface border border-canvas-border rounded-xl shadow-2xl z-50">
+          <button role="menuitem" className={item} onClick={() => run(false)}>Canvas (.canvasgpt.json) <span className="text-canvas-muted float-right">⌘S</span></button>
+          <button role="menuitem" className={item} disabled={!hasSelection} onClick={() => run(true)}>Selection only <span className="text-canvas-muted float-right">⇧⌘S</span></button>
+          <ExportMenuExtras close={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Slot for later export kinds (PDF, folder, workspace). */
+function ExportMenuExtras(_: { close: () => void }) {
+  return null;
+}
+
+function ImportButton() {
+  const input = React.useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button
+        onClick={() => input.current?.click()}
+        className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+        title="Import .canvasgpt.json (or drop a file on the canvas)"
+        aria-label="Import"
+      >
+        <Upload className="w-4 h-4" />
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        data-testid="import-input"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void beginImport(f);
+        }}
+      />
+    </>
+  );
+}
 
 export function Toolbar() {
   const activeTool = useCanvasStore((s) => s.activeTool);
@@ -121,6 +195,9 @@ export function Toolbar() {
         >
           <Undo2 className="w-4 h-4" />
         </button>
+        <div className="w-px h-6 bg-canvas-border mx-1" />
+        <ExportMenu />
+        <ImportButton />
         <button
           onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
