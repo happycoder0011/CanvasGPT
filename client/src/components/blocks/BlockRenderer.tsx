@@ -1,3 +1,4 @@
+import { consumeEscape } from '@/lib/escape';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useCanvasStore } from '@/stores/canvas.store';
@@ -225,20 +226,15 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
     useCanvasStore.getState().updateBlock(id, { content });
   }, [id]);
 
-  // Esc while editing only leaves edit mode (the next Esc deselects). The capture handler does the exit and
-  // remembers it; the bubble handler then keeps that Esc from reaching the window-level "deselect" shortcut.
-  // (Never stop propagation in the capture phase: that would stop the block's own editor from seeing the key.)
-  const escWasEditingRef = useRef(false);
+  // Esc while editing only leaves edit mode (the next Esc deselects): mark the event consumed for the
+  // window-level shortcut handler (see lib/escape.ts).
   const handleKeyDownCapture = useCallback((e: React.KeyboardEvent) => {
     if (e.key !== 'Escape') return;
-    escWasEditingRef.current = rootRef.current?.dataset.editing === 'true';
+    if (rootRef.current?.dataset.editing === 'true') consumeEscape(e.nativeEvent);
     setIsEditing(false);
     const a = document.activeElement as HTMLElement | null;
     if (a && rootRef.current?.contains(a)) a.blur();
   }, [setIsEditing]);
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape' && escWasEditingRef.current) { escWasEditingRef.current = false; e.stopPropagation(); }
-  }, []);
 
   const handleBlur = useCallback((e: React.FocusEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
@@ -329,7 +325,6 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
       onPointerEnter={() => setHot(true)}
       onPointerLeave={() => { if (!pressing.current) setHot(false); }}
       onKeyDownCapture={handleKeyDownCapture}
-      onKeyDown={handleKeyDown}
     >
       {/* ── Drag handle header ── */}
       <div

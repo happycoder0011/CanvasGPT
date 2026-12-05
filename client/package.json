@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node e2e/checks.mjs && node e2e/drag-perf.mjs && node e2e/drag-matrix.mjs",
+    "e2e": "node e2e/checks.mjs && node e2e/drag-perf.mjs && node e2e/drag-matrix.mjs && node e2e/input-keys.mjs",
     "e2e:bench": "node e2e/perf-bench.mjs"
   },
   "dependencies": {

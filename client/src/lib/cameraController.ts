@@ -97,6 +97,8 @@ const isTextTarget = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
+/** Keys typed into a field, or while an IME is composing, are never camera shortcuts. */
+const isTyping = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229 || isTextTarget(e.target) || isTextTarget(document.activeElement);
 
 // ── pan sessions (mouse, pen and a single touch) ──────────────────────────────────────
 
@@ -249,11 +251,12 @@ export function attachCamera(el: HTMLElement): () => void {
   on(el, 'auxclick', (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); });
 
   // Space = hand (useKeyboard also flips the Hand tool); track it for the press routing above.
-  on(window, 'keydown', (e: KeyboardEvent) => { if (e.code === 'Space' && !isTextTarget(e.target)) spaceDown = true; }, true);
+  on(window, 'keydown', (e: KeyboardEvent) => { if (e.code === 'Space' && !isTyping(e)) spaceDown = true; }, true);
   on(window, 'keyup', (e: KeyboardEvent) => { if (e.code === 'Space') spaceDown = false; }, true);
   on(window, 'blur', () => { spaceDown = false; });
 
   on(window, 'keydown', (e: KeyboardEvent) => {
+    if (isTyping(e)) return; // never touch keys typed into an input / textarea / contenteditable / IME
     const meta = e.metaKey || e.ctrlKey;
     if (meta && !e.altKey) {
       // Intercept browser zoom shortcuts everywhere in the app and zoom the canvas instead.
@@ -262,7 +265,7 @@ export function attachCamera(el: HTMLElement): () => void {
       else if (e.key === '0') { e.preventDefault(); cameraActions.reset(); }
       return;
     }
-    if (meta || e.altKey || isTextTarget(e.target)) return;
+    if (meta || e.altKey) return;
     const s = store();
 
     if (e.shiftKey && e.code === 'Digit1') { e.preventDefault(); cameraActions.fitAll(); return; }

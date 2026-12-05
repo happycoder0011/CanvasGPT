@@ -1,3 +1,4 @@
+import { escapeConsumed } from '@/lib/escape';
 import { exportCanvas } from '@/lib/io/importExport';
 import { useUIStore } from '@/stores/ui.store';
 import { useEffect } from 'react';
@@ -62,6 +63,7 @@ export function useKeyboard() {
     let panPrevious: ToolMode | null = null;
 
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.isComposing || e.keyCode === 229) return; // IME composition
       const meta = e.metaKey || e.ctrlKey;
       const store = useCanvasStore.getState();
       const chatStore = useInlineChatStore.getState();
@@ -112,6 +114,7 @@ export function useKeyboard() {
 
       // Escape — Close active chat, cancel connect, or deselect
       if (e.key === 'Escape') {
+        if (escapeConsumed(e)) return; // it only left a node's edit mode
         if (chatStore.activeChatId) {
           chatStore.closeChat(chatStore.activeChatId);
         } else if (store.activeTool === 'connect') {
