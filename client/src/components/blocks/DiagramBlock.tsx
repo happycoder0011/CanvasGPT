@@ -27,6 +27,24 @@ mermaid.initialize({
 
 let renderCounter = 0;
 
+
+/** Make mermaid's SVG scale to the block instead of forcing its natural pixel size. */
+function fitSvg(svg: string): string {
+  return svg.replace(/<svg([^>]*)>/, (_m, attrs: string) => {
+    let a = String(attrs);
+    if (!/viewBox\s*=/.test(a)) {
+      const w = /width="([\d.]+)"/.exec(a)?.[1];
+      const h = /height="([\d.]+)"/.exec(a)?.[1];
+      if (w && h) a += ` viewBox="0 0 ${w} ${h}"`;
+    }
+    a = a.replace(/\bwidth="[^"]*"/, 'width="100%"').replace(/\bheight="[^"]*"/, 'height="100%"');
+    if (!/\bwidth=/.test(a)) a += ' width="100%"';
+    if (!/\bheight=/.test(a)) a += ' height="100%"';
+    if (!/preserveAspectRatio\s*=/.test(a)) a += ' preserveAspectRatio="xMidYMid meet"';
+    return `<svg${a}>`;
+  });
+}
+
 export function DiagramBlock({ block, onChange, isSelected }: DiagramBlockProps) {
   const [editing, setEditing] = useState(false);
   const [svg, setSvg] = useState<string>('');
@@ -48,7 +66,7 @@ export function DiagramBlock({ block, onChange, isSelected }: DiagramBlockProps)
         const id = `mermaid-${block.id}-${++renderCounter}`;
         const { svg: result } = await mermaid.render(id, block.content.trim());
         if (!cancelled) {
-          setSvg(result);
+          setSvg(fitSvg(result));
           setError('');
         }
       } catch (e) {
@@ -61,7 +79,7 @@ export function DiagramBlock({ block, onChange, isSelected }: DiagramBlockProps)
 
     render();
     return () => { cancelled = true; };
-  }, [block.content, block.id, editing]);
+  }, [block.content, block.id, editing, block.size.width, block.size.height]);
 
   useEffect(() => {
     if (editing && textareaRef.current) {

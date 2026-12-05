@@ -214,6 +214,12 @@ export function renderPdf(input: RenderInput): { doc: jsPDF; layout: PdfLayout }
   const doc = new jsPDF({ orientation: o.orientation, unit: 'mm', format: 'a4', compress: true });
   const images = input.images ?? {};
   const imageAspect: Record<string, number> = {};
+  // Prefer a rendered image's aspect; otherwise use the block's stored size.
+  for (const b of Object.values(input.blocks)) {
+    if ((b.type === 'drawing' || b.type === 'diagram') && b.size.width > 0) {
+      imageAspect[b.id] = b.size.height / b.size.width;
+    }
+  }
   Object.entries(images).forEach(([k, v]) => { imageAspect[k] = v.aspect; });
   const title = input.book.title || input.canvasName || 'Canvas';
   const layout = layoutPdf(input.blocks, input.connections, input.scopeIds, jsPdfMeasurer(doc),

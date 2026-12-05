@@ -61,9 +61,10 @@ function Handle({ block, side }: { block: Block; side: HandleSide }) {
     else ui.openPicker(block.id, side);
   };
 
+  // Sit just outside the edge midpoint so the resize hit-zone on the border stays free.
   const pos = side === 'right'
-    ? 'top-1/2 -right-3 -translate-y-1/2'
-    : 'left-1/2 -bottom-3 -translate-x-1/2';
+    ? 'top-1/2 left-full ml-2 -translate-y-1/2'
+    : 'left-1/2 top-full mt-2 -translate-x-1/2';
 
   return (
     <button
@@ -95,8 +96,8 @@ function Picker({ block, side }: { block: Block; side: HandleSide }) {
     if (id) useUIStore.getState().highlight([id]);
   };
   const pos = side === 'right'
-    ? { left: block.size.width + 18, top: Math.max(0, block.size.height / 2 - 20) }
-    : { left: Math.max(0, block.size.width / 2 - 100), top: block.size.height + 18 };
+    ? { left: block.size.width + 36, top: Math.max(0, block.size.height / 2 - 20) }
+    : { left: Math.max(0, block.size.width / 2 - 100), top: block.size.height + 36 };
 
   return (
     <div

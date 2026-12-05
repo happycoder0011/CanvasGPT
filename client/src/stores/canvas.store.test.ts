@@ -83,3 +83,27 @@ describe('deleteBlock (× badge, keyboard and agent share this)', () => {
     expect(useCanvasStore.getState().undoStack).toHaveLength(0);
   });
 });
+
+describe('resizeBlock', () => {
+  beforeEach(() => useCanvasStore.getState().resetCanvas());
+
+  it('clamps to the per-type minimum and can move the origin', () => {
+    const id = useCanvasStore.getState().addBlock('note', { x: 40, y: 40 }, undefined, { size: { width: 200, height: 160 } });
+    useCanvasStore.getState().resizeBlock(id, { width: 10, height: 10 }, { x: 80, y: 90 });
+    const b = useCanvasStore.getState().blocks[id]!;
+    expect(b.size).toEqual({ width: 140, height: 88 });
+    expect(b.position).toEqual({ x: 80, y: 90 });
+  });
+
+  it('is undoable when a snapshot is pushed first', () => {
+    const id = useCanvasStore.getState().addBlock('text', { x: 10, y: 20 }, undefined, { size: { width: 240, height: 160 } });
+    const s = useCanvasStore.getState();
+    s.pushSnapshot('Resize block');
+    s.resizeBlock(id, { width: 400, height: 220 }, { x: 10, y: 20 });
+    expect(useCanvasStore.getState().blocks[id]!.size).toEqual({ width: 400, height: 220 });
+    expect(useCanvasStore.getState().undo()).toBe('Resize block');
+    const b = useCanvasStore.getState().blocks[id]!;
+    expect(b.size).toEqual({ width: 240, height: 160 });
+    expect(b.position).toEqual({ x: 10, y: 20 });
+  });
+});

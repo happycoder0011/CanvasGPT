@@ -22,56 +22,28 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
   const [color, setColor] = useState('#e94560');
   const [strokeWidth, setStrokeWidth] = useState(2);
 
-  // Load saved strokes from block content
+  // Paint the saved drawing, scaled to the current block size.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Size canvas to container
-    const container = containerRef.current;
-    if (container) {
-      canvas.width = container.clientWidth;
-      canvas.height = container.clientHeight;
-    }
+    canvas.width = container.clientWidth;
+    canvas.height = container.clientHeight;
+    if (!block.content) return;
 
-    // Restore saved drawing
-    if (block.content) {
-      try {
-        const img = new Image();
-        img.onload = () => {
-          ctx.drawImage(img, 0, 0);
-        };
-        img.src = block.content;
-      } catch {}
-    }
-  }, []);
-
-  // Resize observer
-  useEffect(() => {
-    const container = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !canvas) return;
-
-    const observer = new ResizeObserver(() => {
-      const oldData = canvas.toDataURL();
-      canvas.width = container.clientWidth;
-      canvas.height = container.clientHeight;
-
-      if (oldData) {
-        const img = new Image();
-        img.onload = () => {
-          const ctx = canvas.getContext('2d');
-          ctx?.drawImage(img, 0, 0);
-        };
-        img.src = oldData;
-      }
-    });
-
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
+    const img = new Image();
+    let cancelled = false;
+    img.onload = () => {
+      if (cancelled) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = block.content;
+    return () => { cancelled = true; };
+  }, [block.content, block.size.width, block.size.height]);
 
   const getPoint = (e: React.PointerEvent): Point => {
     const canvas = canvasRef.current!;

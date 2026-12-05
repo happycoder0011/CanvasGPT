@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer';
 import type { Block, BlockType, BookState, CanvasViewport, Connection, NoteKind, Position, Relation, Size, ToolMode } from '@/types';
 import { generateId } from '@/lib/utils';
 import { staggerPosition, viewportCenter } from '@/lib/geometry';
+import { minSizeFor } from '@/lib/resize';
 import type { PersistedCanvasState } from '@/lib/persistence';
 import { layoutForest, placeChild, type HandleSide, type LayoutDirection } from '@/lib/layout';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
@@ -65,7 +66,7 @@ interface CanvasState {
 
   setDragging: (isDragging: boolean, offset?: Position) => void;
   moveBlock: (id: string, position: Position) => void;
-  resizeBlock: (id: string, size: Size) => void;
+  resizeBlock: (id: string, size: Size, position?: Position) => void;
 
   bringToFront: (id: string) => void;
   sendToBack: (id: string) => void;
@@ -417,11 +418,13 @@ export const useCanvasStore = create<CanvasState>()(
         }
       }),
 
-    resizeBlock: (id, size) =>
+    resizeBlock: (id, size, position) =>
       set((state) => {
         const block = state.blocks[id];
         if (block) {
-          block.size = { width: Math.max(size.width, 120), height: Math.max(size.height, 80) };
+          const min = minSizeFor(block.type);
+          block.size = { width: Math.max(size.width, min.width), height: Math.max(size.height, min.height) };
+          if (position) block.position = position;
           block.updatedAt = Date.now();
         }
       }),

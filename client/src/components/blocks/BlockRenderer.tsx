@@ -7,9 +7,10 @@ import { DiagramBlock } from './DiagramBlock';
 import { TableBlock } from './TableBlock';
 import { DrawingBlock } from './DrawingBlock';
 import { cn } from '@/lib/utils';
-import type { Block, Position, Size } from '@/types';
+import type { Block, Position } from '@/types';
 import { GripHorizontal, X } from 'lucide-react';
 import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
+import { ResizeHandles } from '@/components/canvas/ResizeHandles';
 import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 
@@ -21,7 +22,6 @@ export function BlockRenderer({ block }: BlockRendererProps) {
   const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
   const selectBlock = useCanvasStore((s) => s.selectBlock);
   const moveBlock = useCanvasStore((s) => s.moveBlock);
-  const resizeBlock = useCanvasStore((s) => s.resizeBlock);
   const bringToFront = useCanvasStore((s) => s.bringToFront);
   const updateBlock = useCanvasStore((s) => s.updateBlock);
   const activeTool = useCanvasStore((s) => s.activeTool);
@@ -34,7 +34,6 @@ export function BlockRenderer({ block }: BlockRendererProps) {
   const kindMeta = kind ? KIND_META[kind] : null;
   const title = typeof block.meta.title === 'string' ? block.meta.title : '';
   const dragStart = useRef<{ mouse: Position; block: Position } | null>(null);
-  const resizeStart = useRef<{ mouse: Position; size: Size } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
   // ── Drag: only from the header bar ──
@@ -73,33 +72,6 @@ export function BlockRenderer({ block }: BlockRendererProps) {
 
   const handleDragPointerUp = useCallback(() => {
     dragStart.current = null;
-  }, []);
-
-  // ── Resize handle ──
-  const handleResizePointerDown = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    resizeStart.current = {
-      mouse: { x: e.clientX, y: e.clientY },
-      size: { ...block.size },
-    };
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }, [block.size]);
-
-  const handleResizePointerMove = useCallback((e: React.PointerEvent) => {
-    if (!resizeStart.current) return;
-    const zoom = useCanvasStore.getState().viewport.zoom;
-    const dx = (e.clientX - resizeStart.current.mouse.x) / zoom;
-    const dy = (e.clientY - resizeStart.current.mouse.y) / zoom;
-
-    resizeBlock(block.id, {
-      width: resizeStart.current.size.width + dx,
-      height: resizeStart.current.size.height + dy,
-    });
-  }, [block.id, resizeBlock]);
-
-  const handleResizePointerUp = useCallback(() => {
-    resizeStart.current = null;
   }, []);
 
   // Exit edit when the block is deselected
@@ -180,6 +152,7 @@ export function BlockRenderer({ block }: BlockRendererProps) {
     >
       {/* ── Drag handle header ── */}
       <div
+        data-block-header="true"
         className="flex items-center gap-1.5 px-2 py-1 border-b border-canvas-border/30 cursor-grab active:cursor-grabbing select-none shrink-0"
         onPointerDown={handleDragPointerDown}
         onPointerMove={handleDragPointerMove}
@@ -205,6 +178,7 @@ export function BlockRenderer({ block }: BlockRendererProps) {
 
       {/* ── Content area — fully interactive ── */}
       <div
+        data-block-content="true"
         className="flex-1 overflow-auto p-3 no-scrollbar min-h-0"
         onPointerDown={handleContentPointerDown}
       >
@@ -212,19 +186,20 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       </div>
 
       <ConnectorHandles block={block} />
+      <ResizeHandles block={block} selected={isSelected} />
 
-      {/* ── Delete badge: half outside the top-right corner ── */}
+      {/* ── Delete badge: fully outside the top-right corner, clear of the NE resize handle ── */}
       <button
         type="button"
         data-delete-block={block.id}
         title="Delete block"
         aria-label="Delete block"
         className={cn(
-          'absolute -top-3 -right-3 z-30 w-6 h-6 rounded-full flex items-center justify-center',
+          'absolute -top-8 -right-8 z-30 w-6 h-6 rounded-full flex items-center justify-center',
           'bg-canvas-surface border border-red-400/70 text-red-300 shadow',
           'hover:bg-red-500 hover:text-white transition-opacity touch-manipulation',
-          // after:-inset-2 enlarges the hit area for touch without growing the badge
-          "after:content-[''] after:absolute after:-inset-2",
+          // Enlarge the hit area away from the block so it doesn't cover the NE handle
+          "after:content-[''] after:absolute after:-top-2 after:-right-2 after:-bottom-1 after:-left-1",
           isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
         )}
         onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -239,20 +214,6 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       >
         <X className="w-3.5 h-3.5" />
       </button>
-
-      {/* ── Resize handle ── */}
-      {isSelected && (
-        <div
-          className="absolute bottom-0 right-0 w-5 h-5 cursor-se-resize z-10"
-          onPointerDown={handleResizePointerDown}
-          onPointerMove={handleResizePointerMove}
-          onPointerUp={handleResizePointerUp}
-        >
-          <svg viewBox="0 0 16 16" className="w-full h-full text-canvas-muted">
-            <path d="M14 14L8 14L14 8Z" fill="currentColor" opacity="0.5" />
-          </svg>
-        </div>
-      )}
     </div>
   );
 }
