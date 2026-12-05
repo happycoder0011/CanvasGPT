@@ -1,5 +1,5 @@
 import { del, get, set } from 'idb-keyval';
-import type { Block, CanvasViewport, Connection } from '@/types';
+import type { Block, BookState, CanvasViewport, Connection } from '@/types';
 
 /** IndexedDB key for the saved canvas. */
 export const CANVAS_PERSIST_KEY = 'canvasgpt-canvas-state';
@@ -22,6 +22,8 @@ export interface PersistedCanvasState {
   connections: Connection[];
   selectedBlockIds: string[];
   selectedConnectionId: string | null;
+  /** Reading-session cursor (book root, current chapter). Optional for older saves. */
+  book?: BookState;
 }
 
 export function isCanvasStateExpired(

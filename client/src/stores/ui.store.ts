@@ -1,0 +1,70 @@
+import { create } from 'zustand';
+import type { HandleSide } from '@/lib/layout';
+import type { Position } from '@/types';
+
+export interface Toast {
+  id: number;
+  text: string;
+  tone: 'info' | 'success' | 'error';
+}
+
+interface UIState {
+  /** Live preview line while dragging from a connector handle (canvas coords). */
+  linkDrag: { sourceId: string; to: Position } | null;
+  /** Which block/side has its "+" picker open. */
+  picker: { blockId: string; side: HandleSide } | null;
+  toasts: Toast[];
+  /** blockId → expiry timestamp for the "just added" pulse. */
+  highlights: Record<string, number>;
+  agentBusy: boolean;
+
+  setLinkDrag: (v: UIState['linkDrag']) => void;
+  openPicker: (blockId: string, side: HandleSide) => void;
+  closePicker: () => void;
+  toast: (text: string, tone?: Toast['tone'], ms?: number) => void;
+  dismissToast: (id: number) => void;
+  highlight: (ids: string[], ms?: number) => void;
+  setAgentBusy: (busy: boolean) => void;
+}
+
+let toastSeq = 1;
+
+export const useUIStore = create<UIState>((set, get) => ({
+  linkDrag: null,
+  picker: null,
+  toasts: [],
+  highlights: {},
+  agentBusy: false,
+
+  setLinkDrag: (v) => set({ linkDrag: v }),
+  openPicker: (blockId, side) => set({ picker: { blockId, side } }),
+  closePicker: () => set({ picker: null }),
+
+  toast: (text, tone = 'info', ms = 3500) => {
+    const id = toastSeq++;
+    // Keep only the latest few lines; this is a status line, not a log.
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone }] }));
+    if (typeof window !== 'undefined') window.setTimeout(() => get().dismissToast(id), ms);
+  },
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  highlight: (ids, ms = 2200) => {
+    const until = Date.now() + ms;
+    set((s) => {
+      const next = { ...s.highlights };
+      ids.forEach((id) => { next[id] = until; });
+      return { highlights: next };
+    });
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        const now = Date.now();
+        set((s) => {
+          const next: Record<string, number> = {};
+          Object.entries(s.highlights).forEach(([k, v]) => { if (v > now) next[k] = v; });
+          return { highlights: next };
+        });
+      }, ms + 50);
+    }
+  },
+  setAgentBusy: (busy) => set({ agentBusy: busy }),
+}));

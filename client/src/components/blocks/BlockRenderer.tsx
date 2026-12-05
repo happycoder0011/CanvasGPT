@@ -9,6 +9,9 @@ import { DrawingBlock } from './DrawingBlock';
 import { cn } from '@/lib/utils';
 import type { Block, Position, Size } from '@/types';
 import { GripHorizontal } from 'lucide-react';
+import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
+import { useUIStore } from '@/stores/ui.store';
+import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 
 interface BlockRendererProps {
   block: Block;
@@ -26,6 +29,10 @@ export function BlockRenderer({ block }: BlockRendererProps) {
   const handleConnectPick = useCanvasStore((s) => s.handleConnectPick);
 
   const isSelected = selectedBlockIds.includes(block.id);
+  const highlighted = useUIStore((s) => (s.highlights[block.id] ?? 0) > Date.now());
+  const kind = isNoteKind(block.meta.kind) ? block.meta.kind : null;
+  const kindMeta = kind ? KIND_META[kind] : null;
+  const title = typeof block.meta.title === 'string' ? block.meta.title : '';
   const dragStart = useRef<{ mouse: Position; block: Position } | null>(null);
   const resizeStart = useRef<{ mouse: Position; size: Size } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -155,8 +162,9 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       data-block-id={block.id}
       data-editing={isEditing ? "true" : undefined}
       className={cn(
-        'absolute rounded-lg border bg-canvas-surface transition-shadow duration-150 flex flex-col',
-        typeColors[block.type] ?? 'border-canvas-border',
+        'group absolute rounded-lg border bg-canvas-surface transition-shadow duration-150 flex flex-col',
+        !kindMeta && (typeColors[block.type] ?? 'border-canvas-border'),
+        highlighted && 'canvas-pulse',
         isSelected ? 'shadow-block-selected ring-1 ring-canvas-accent/50' : 'shadow-block',
         connectSourceId === block.id && 'ring-2 ring-canvas-highlight',
         activeTool === 'connect' && 'cursor-crosshair',
@@ -166,7 +174,9 @@ export function BlockRenderer({ block }: BlockRendererProps) {
         top: block.position.y,
         width: block.size.width,
         height: block.size.height,
+        ...(kindMeta ? { borderColor: `${kindMeta.color}88`, borderLeftWidth: 3, borderLeftColor: kindMeta.color } : {}),
       }}
+      data-kind={kind ?? undefined}
     >
       {/* ── Drag handle header ── */}
       <div
@@ -176,9 +186,21 @@ export function BlockRenderer({ block }: BlockRendererProps) {
         onPointerUp={handleDragPointerUp}
       >
         <GripHorizontal className="w-3 h-3 text-canvas-muted/50" />
-        <span className="text-[10px] font-mono text-canvas-muted uppercase tracking-wider">
-          {block.type}
-        </span>
+        {kindMeta ? (
+          <>
+            <span className="text-[11px] leading-none" style={{ color: kindMeta.color }}>{kindMeta.glyph}</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: kindMeta.color }}>
+              {kindMeta.label}
+            </span>
+            {title && (
+              <span className="text-[10px] text-canvas-text/80 truncate min-w-0" title={title}>· {title}</span>
+            )}
+          </>
+        ) : (
+          <span className="text-[10px] font-mono text-canvas-muted uppercase tracking-wider">
+            {block.type}
+          </span>
+        )}
       </div>
 
       {/* ── Content area — fully interactive ── */}
@@ -188,6 +210,8 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       >
         {renderContent()}
       </div>
+
+      <ConnectorHandles block={block} />
 
       {/* ── Resize handle ── */}
       {isSelected && (

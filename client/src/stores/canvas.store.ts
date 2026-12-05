@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import type { Block, BlockType, CanvasViewport, Connection, Position, Size, ToolMode } from '@/types';
+import type { Block, BlockType, BookState, CanvasViewport, Connection, NoteKind, Position, Relation, Size, ToolMode } from '@/types';
 import { generateId } from '@/lib/utils';
 import { staggerPosition, viewportCenter } from '@/lib/geometry';
 import type { PersistedCanvasState } from '@/lib/persistence';
+import { layoutForest, placeChild, type HandleSide, type LayoutDirection } from '@/lib/layout';
+import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 
 export const DEFAULT_BLOCK_SIZES: Record<BlockType, Size> = {
   text: { width: 320, height: 200 },
@@ -27,18 +29,26 @@ interface CanvasState {
   isDragging: boolean;
   dragOffset: Position | null;
   hasHydrated: boolean;
+  book: BookState;
+  undoStack: CanvasSnapshot[];
 
   setViewport: (viewport: Partial<CanvasViewport>) => void;
   pan: (dx: number, dy: number) => void;
   zoom: (factor: number, center?: Position) => void;
 
-  addBlock: (type: BlockType, position: Position, content?: string) => string;
+  addBlock: (type: BlockType, position: Position, content?: string, opts?: AddBlockOptions) => string;
+  addChildBlock: (sourceId: string, side: HandleSide, choice: BlockType | NoteKind, content?: string) => string | null;
+  autoLayout: (rootId?: string, direction?: LayoutDirection) => number;
+  setBook: (patch: Partial<BookState>) => void;
+  updateConnection: (id: string, patch: Partial<Pick<Connection, 'relation' | 'label'>>) => void;
+  pushSnapshot: (label: string) => void;
+  undo: () => string | null;
   addBlockAtViewportCenter: (type: BlockType, content?: string, screen?: Size) => string;
   updateBlock: (id: string, updates: Partial<Pick<Block, 'content' | 'position' | 'size' | 'meta'>>) => void;
   removeBlock: (id: string) => void;
   duplicateBlock: (id: string) => string | null;
 
-  addConnection: (sourceId: string, targetId: string) => string | null;
+  addConnection: (sourceId: string, targetId: string, opts?: { relation?: Relation; label?: string; select?: boolean }) => string | null;
   removeConnection: (id: string) => void;
   setConnectSource: (id: string | null) => void;
   handleConnectPick: (blockId: string) => void;
@@ -62,6 +72,24 @@ interface CanvasState {
   resetCanvas: () => void;
 }
 
+export interface AddBlockOptions {
+  size?: Size;
+  meta?: Record<string, unknown>;
+}
+
+export interface CanvasSnapshot {
+  label: string;
+  at: number;
+  blocks: Record<string, Block>;
+  blockOrder: string[];
+  connections: Connection[];
+  book: BookState;
+}
+
+const UNDO_LIMIT = 30;
+
+export const EMPTY_BOOK: BookState = { rootId: null, currentChapterId: null, notesSinceSynthesis: 0 };
+
 const emptyState = {
   viewport: { x: 0, y: 0, zoom: 1 } as CanvasViewport,
   blocks: {} as Record<string, Block>,
@@ -73,6 +101,8 @@ const emptyState = {
   activeTool: 'select' as ToolMode,
   isDragging: false,
   dragOffset: null as Position | null,
+  book: { ...EMPTY_BOOK } as BookState,
+  undoStack: [] as CanvasSnapshot[],
 };
 
 function defaultContent(type: BlockType): string {
@@ -111,10 +141,10 @@ export const useCanvasStore = create<CanvasState>()(
         state.viewport.zoom = newZoom;
       }),
 
-    addBlock: (type, position, content) => {
+    addBlock: (type, position, content, opts) => {
       const id = generateId();
       const now = Date.now();
-      const size = DEFAULT_BLOCK_SIZES[type];
+      const size = opts?.size ?? DEFAULT_BLOCK_SIZES[type];
 
       set((state) => {
         state.blocks[id] = {
@@ -123,7 +153,7 @@ export const useCanvasStore = create<CanvasState>()(
           position,
           size,
           content: content ?? defaultContent(type),
-          meta: {},
+          meta: { ...(opts?.meta ?? {}) },
           createdAt: now,
           updatedAt: now,
         };
@@ -151,6 +181,86 @@ export const useCanvasStore = create<CanvasState>()(
       return id;
     },
 
+    addChildBlock: (sourceId, side, choice, content) => {
+      const { blocks, connections } = get();
+      const source = blocks[sourceId];
+      if (!source) return null;
+      const kind = isNoteKind(choice) ? choice : undefined;
+      const type: BlockType = kind ? KIND_META[kind].blockType : (choice as BlockType);
+      const size = kind ? KIND_META[kind].size : DEFAULT_BLOCK_SIZES[type];
+      const childIds = connections.filter((c) => c.sourceId === sourceId).map((c) => c.targetId);
+      const siblings = childIds.map((cid) => blocks[cid]).filter((b): b is Block => !!b);
+      const others = Object.values(blocks).filter((b) => b.id !== sourceId && !childIds.includes(b.id));
+      const pos = placeChild(source, side, siblings, size, others);
+      const meta: Record<string, unknown> = {};
+      if (kind) meta.kind = kind;
+      const sourceKind = source.meta.kind;
+      const chapterId = sourceKind === 'chapter' ? sourceId : (source.meta.chapterId as string | undefined);
+      if (chapterId) meta.chapterId = chapterId;
+      const id = get().addBlock(type, pos, content, { size: { ...size }, meta });
+      const structural = sourceKind === 'book' || sourceKind === 'chapter';
+      get().addConnection(sourceId, id, structural ? { relation: 'contains' } : {});
+      get().selectBlock(id);
+      get().setActiveTool('select');
+      return id;
+    },
+
+    autoLayout: (rootId, direction = 'LR') => {
+      const { blocks, connections } = get();
+      const positions = layoutForest(blocks, connections, direction, rootId);
+      const ids = Object.keys(positions);
+      if (ids.length === 0) return 0;
+      set((state) => {
+        for (const id of ids) {
+          const b = state.blocks[id];
+          if (b) b.position = positions[id]!;
+        }
+      });
+      return ids.length;
+    },
+
+    setBook: (patch) =>
+      set((state) => {
+        Object.assign(state.book, patch);
+      }),
+
+    updateConnection: (id, patch) =>
+      set((state) => {
+        const c = state.connections.find((x) => x.id === id);
+        if (c) Object.assign(c, patch);
+      }),
+
+    pushSnapshot: (label) => {
+      const { blocks, blockOrder, connections, book } = get();
+      const snap: CanvasSnapshot = {
+        label,
+        at: Date.now(),
+        blocks: structuredClone(blocks),
+        blockOrder: [...blockOrder],
+        connections: structuredClone(connections),
+        book: { ...book },
+      };
+      set((state) => {
+        state.undoStack.push(snap);
+        if (state.undoStack.length > UNDO_LIMIT) state.undoStack.shift();
+      });
+    },
+
+    undo: () => {
+      const snap = get().undoStack[get().undoStack.length - 1];
+      if (!snap) return null;
+      set((state) => {
+        state.undoStack.pop();
+        state.blocks = snap.blocks;
+        state.blockOrder = snap.blockOrder;
+        state.connections = snap.connections;
+        state.book = snap.book;
+        state.selectedBlockIds = state.selectedBlockIds.filter((id) => !!snap.blocks[id]);
+        state.selectedConnectionId = null;
+      });
+      return snap.label;
+    },
+
     updateBlock: (id, updates) =>
       set((state) => {
         const block = state.blocks[id];
@@ -165,6 +275,8 @@ export const useCanvasStore = create<CanvasState>()(
         state.selectedBlockIds = state.selectedBlockIds.filter((sid) => sid !== id);
         state.connections = state.connections.filter((c) => c.sourceId !== id && c.targetId !== id);
         if (state.connectSourceId === id) state.connectSourceId = null;
+        if (state.book.rootId === id) state.book.rootId = null;
+        if (state.book.currentChapterId === id) state.book.currentChapterId = null;
       }),
 
     duplicateBlock: (id) => {
@@ -187,7 +299,7 @@ export const useCanvasStore = create<CanvasState>()(
       return newId;
     },
 
-    addConnection: (sourceId, targetId) => {
+    addConnection: (sourceId, targetId, opts) => {
       if (sourceId === targetId) return null;
       const { blocks, connections } = get();
       if (!blocks[sourceId] || !blocks[targetId]) return null;
@@ -200,8 +312,11 @@ export const useCanvasStore = create<CanvasState>()(
 
       const id = generateId();
       set((state) => {
-        state.connections.push({ id, sourceId, targetId });
-        state.selectedConnectionId = id;
+        const conn: Connection = { id, sourceId, targetId };
+        if (opts?.relation) conn.relation = opts.relation;
+        if (opts?.label) conn.label = opts.label;
+        state.connections.push(conn);
+        if (opts?.select !== false) state.selectedConnectionId = id;
         state.connectSourceId = null;
       });
       return id;
@@ -318,6 +433,7 @@ export const useCanvasStore = create<CanvasState>()(
         if (data.selectedConnectionId !== undefined) {
           state.selectedConnectionId = data.selectedConnectionId ?? null;
         }
+        if (data.book) state.book = { ...EMPTY_BOOK, ...data.book };
         state.connectSourceId = null;
         state.activeTool = 'select';
         state.hasHydrated = true;

@@ -16,7 +16,10 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Network,
+  Undo2,
 } from 'lucide-react';
+import { useUIStore } from '@/stores/ui.store';
 
 const tools: { mode: ToolMode; icon: React.FC<{ className?: string }>; label: string }[] = [
   { mode: 'select', icon: MousePointer2, label: 'Select (V)' },
@@ -94,6 +97,29 @@ export function Toolbar() {
           title="Zoom out"
         >
           <ZoomOut className="w-4 h-4" />
+        </button>
+        <div className="w-px h-6 bg-canvas-border mx-1" />
+        <button
+          onClick={() => {
+            const n = useCanvasStore.getState().autoLayout();
+            useUIStore.getState().toast(n ? `Tidied ${n} connected blocks` : 'Nothing connected to lay out');
+          }}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Auto-layout"
+          aria-label="Auto-layout"
+        >
+          <Network className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => {
+            const label = useCanvasStore.getState().undo();
+            useUIStore.getState().toast(label ? `Undid: ${label}` : 'Nothing to undo');
+          }}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Undo agent change (Cmd+Shift+Z)"
+          aria-label="Undo agent change"
+        >
+          <Undo2 className="w-4 h-4" />
         </button>
         <button
           onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}

@@ -52,6 +52,7 @@ export function useCanvasPersistence() {
         connections: state.connections,
         selectedBlockIds: state.selectedBlockIds,
         selectedConnectionId: state.selectedConnectionId,
+        book: state.book,
       });
     };
 

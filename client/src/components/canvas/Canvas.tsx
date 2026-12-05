@@ -5,6 +5,7 @@ import { useInlineChatStore } from '@/stores/inline-chat.store';
 import { BlockRenderer } from '@/components/blocks/BlockRenderer';
 import { InlineChatBubble } from '@/components/inline-chat/InlineChatBubble';
 import { ConnectionsLayer } from './ConnectionsLayer';
+import { useUIStore } from '@/stores/ui.store';
 
 export function Canvas() {
   const viewport = useCanvasStore((s) => s.viewport);
@@ -31,6 +32,7 @@ export function Canvas() {
 
   const handleCanvasClick = useCallback((e: React.MouseEvent) => {
     if (!isCanvasBackground(e)) return;
+    useUIStore.getState().closePicker();
 
     if (activeTool === 'connect') {
       useCanvasStore.getState().setConnectSource(null);

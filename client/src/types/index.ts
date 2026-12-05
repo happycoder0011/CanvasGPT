@@ -34,6 +34,50 @@ export interface Connection {
   id: string;
   sourceId: string;
   targetId: string;
+  /** Typed relation (see RELATIONS in lib/notes/kinds.ts). Missing means a plain link. */
+  relation?: Relation;
+  /** Optional free-text label drawn on the edge. Defaults to the relation name. */
+  label?: string;
+}
+
+/**
+ * Knowledge-map node kinds. Stored in block.meta.kind; each maps onto an
+ * existing BlockType for rendering (see KIND_META).
+ */
+export type NoteKind =
+  | 'book'
+  | 'chapter'
+  | 'quote'
+  | 'idea'
+  | 'person'
+  | 'event'
+  | 'definition'
+  | 'example'
+  | 'question'
+  | 'reflection'
+  | 'takeaway'
+  | 'summary'
+  | 'answer';
+
+/** `contains` is the structural parent edge (book → chapter → note). The rest are semantic. */
+export type Relation =
+  | 'contains'
+  | 'supports'
+  | 'contradicts'
+  | 'example-of'
+  | 'causes'
+  | 'leads-to'
+  | 'about'
+  | 'quotes'
+  | 'defines'
+  | 'answers'
+  | 'summarizes'
+  | 'relates-to';
+
+export interface BookState {
+  rootId: string | null;
+  currentChapterId: string | null;
+  notesSinceSynthesis: number;
 }
 
 // ============================================
