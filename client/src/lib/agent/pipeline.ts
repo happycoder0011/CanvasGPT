@@ -9,6 +9,7 @@ import { executeTool } from './tools';
 import { nodeTitle, serializeCanvas, shortId } from './serialize';
 import { SYNTHESIS_EVERY } from './synthesis';
 import { emptyEffects, type LLMClient, type ToolEffects } from './types';
+import { scheduleFitAndPush } from '@/lib/push';
 
 type Store = typeof useCanvasStore;
 
@@ -179,6 +180,9 @@ export async function processInput(raw: string, deps: ProcessDeps): Promise<Proc
     s.autoLayout(s.book.rootId);
     effects.laidOut = true;
   }
+
+  const grown = [...new Set([...effects.created, ...effects.updated])];
+  if (grown.length && !effects.laidOut) scheduleFitAndPush(grown);
 
   const status = effects.toasts[effects.toasts.length - 1]
     ?? summarise(effects)

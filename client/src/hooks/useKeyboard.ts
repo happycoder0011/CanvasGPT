@@ -5,6 +5,8 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
 import { isBlockTool } from '@/lib/geometry';
 import type { ToolMode } from '@/types';
+import { pushAfterExpand } from '@/lib/push';
+import { visualRect } from '@/lib/collapse';
 
 const TOOL_SHORTCUTS: Record<string, ToolMode> = {
   v: 'select',
@@ -157,11 +159,18 @@ export function useKeyboard() {
         if (!ids.length) return;
         const collapsing = ids.some((id) => !store.blocks[id]!.collapsed);
         store.pushSnapshot(collapsing ? 'Collapse block' : 'Expand block');
+        const prevRects: Record<string, ReturnType<typeof visualRect>> = {};
+        const changed: string[] = [];
         ids.forEach((id) => {
           const b = store.blocks[id];
           if (!b) return;
-          if (collapsing ? !b.collapsed : b.collapsed) store.toggleCollapsed(id, { undoable: false });
+          if (collapsing ? !b.collapsed : b.collapsed) {
+            prevRects[id] = visualRect(b);
+            changed.push(id);
+            store.toggleCollapsed(id, { undoable: false });
+          }
         });
+        if (!collapsing) pushAfterExpand(changed, prevRects);
         return;
       }
 

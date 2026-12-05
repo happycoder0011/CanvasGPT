@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCanvasStore } from '@/stores/canvas.store';
+import { toggleCollapsedWithPush } from '@/lib/push';
 import { isCollapsed } from '@/lib/collapse';
 import type { Block } from '@/types';
 import { cn } from '@/lib/utils';
@@ -33,7 +34,7 @@ export function CollapseToggle({ block, selected }: { block: Block; selected: bo
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        useCanvasStore.getState().toggleCollapsed(block.id);
+        toggleCollapsedWithPush(block.id);
       }}
     >
       {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}

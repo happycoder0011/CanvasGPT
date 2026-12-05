@@ -67,6 +67,8 @@ interface CanvasState {
   setDragging: (isDragging: boolean, offset?: Position) => void;
   moveBlock: (id: string, position: Position) => void;
   resizeBlock: (id: string, size: Size, position?: Position) => void;
+  /** Batch position/size writes (one store update). Used by the collision pusher. */
+  applyGeometry: (updates: Record<string, { size?: Size; position?: Position }>) => void;
   toggleCollapsed: (id: string, opts?: { undoable?: boolean }) => boolean;
 
   bringToFront: (id: string) => void;
@@ -431,6 +433,21 @@ export const useCanvasStore = create<CanvasState>()(
           block.size = { width: Math.max(size.width, min.width), height: Math.max(size.height, min.height) };
           if (position) block.position = position;
           block.updatedAt = Date.now();
+        }
+      }),
+
+    applyGeometry: (updates) =>
+      set((state) => {
+        const now = Date.now();
+        for (const [id, u] of Object.entries(updates)) {
+          const block = state.blocks[id];
+          if (!block) continue;
+          if (u.size) {
+            const min = minSizeFor(block.type);
+            block.size = { width: Math.max(u.size.width, min.width), height: Math.max(u.size.height, min.height) };
+          }
+          if (u.position) block.position = u.position;
+          block.updatedAt = now;
         }
       }),
 

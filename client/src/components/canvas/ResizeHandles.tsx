@@ -10,7 +10,9 @@ import {
   type ResizeHandle,
 } from '@/lib/resize';
 import type { Block, Position, Size } from '@/types';
-import { isCollapsed } from '@/lib/collapse';
+import { isCollapsed, visualRect } from '@/lib/collapse';
+import { biasFromRects, hasGrown, resolvePushes, type GrowthBias, type PushRect } from '@/lib/collision';
+import { applyMoves, biasFromHandle, pushNeighbours, shouldLivePreview } from '@/lib/push';
 import { cn } from '@/lib/utils';
 
 /**
@@ -34,9 +36,17 @@ const isCorner = (h: ResizeHandle) => h.length === 2;
 interface DragStart {
   handle: ResizeHandle;
   mouse: Position;
-  position: Position;
-  size: Size;
+  /** Growing block(s): the dragged one, plus the rest of the selection when multi-selecting. */
+  growingIds: string[];
+  starts: Record<string, { position: Position; size: Size }>;
+  /** Starting canvas positions of every block, so preview frames can restore un-pushed neighbours. */
+  startPositions: Record<string, Position>;
+  startRects: PushRect[];
   snapped: boolean;
+  live: boolean;
+  lastResolveMs: number;
+  raf: number | null;
+  pending: { dx: number; dy: number; aspectLock: boolean; fromCenter: boolean } | null;
 }
 
 function autoFit(block: Block) {
@@ -46,9 +56,77 @@ function autoFit(block: Block) {
   const min = minSizeFor(block.type);
   const size = fittedSize(block.size.width, measureFitHeight(el), min);
   if (size.height === block.size.height) return;
+  const store = useCanvasStore;
+  const prev = visualRect(block);
+  store.getState().pushSnapshot('Fit block height');
+  store.getState().resizeBlock(block.id, size);
+  const next = visualRect(store.getState().blocks[block.id] ?? { ...block, size });
+  if (hasGrown(prev, next)) {
+    pushNeighbours(store, [block.id], { bias: biasFromRects(prev, next), animate: true });
+  }
+}
+
+function commitFrame(d: DragStart, dx: number, dy: number, aspectLock: boolean, fromCenter: boolean, applyNeighbours: boolean, animateNeighbours = false) {
   const store = useCanvasStore.getState();
-  store.pushSnapshot('Fit block height');
-  store.resizeBlock(block.id, size);
+  const zoom = store.viewport.zoom;
+  const geometry: Record<string, { size?: Size; position?: Position }> = {};
+  const grownRects: PushRect[] = [];
+  const biasById: Record<string, GrowthBias> = {};
+
+  for (const id of d.growingIds) {
+    const start = d.starts[id];
+    const block = store.blocks[id];
+    if (!start || !block) continue;
+    const next = applyResize({
+      position: start.position,
+      size: start.size,
+      handle: d.handle,
+      dx,
+      dy,
+      zoom,
+      minSize: minSizeFor(block.type),
+      aspectLock,
+      fromCenter,
+    });
+    geometry[id] = { size: next.size, position: next.position };
+    const prevR = { id, x: start.position.x, y: start.position.y, width: start.size.width, height: start.size.height };
+    const nextR = { id, x: next.position.x, y: next.position.y, width: next.size.width, height: next.size.height };
+    grownRects.push(nextR);
+    biasById[id] = biasFromHandle(d.handle, fromCenter);
+    if (hasGrown(prevR, nextR)) {
+      // keep biasFromHandle; growth flags already match the handle
+    }
+  }
+
+  if (applyNeighbours) {
+    const rects: PushRect[] = d.startRects.map((r) => {
+      const g = geometry[r.id];
+      if (!g?.size || !g.position) return r;
+      return { id: r.id, x: g.position.x, y: g.position.y, width: g.size.width, height: g.size.height };
+    });
+    const t0 = performance.now();
+    const { moves } = resolvePushes({ rects, anchors: d.growingIds, biasById });
+    d.lastResolveMs = performance.now() - t0;
+
+    const current = store.blocks;
+    for (const r of d.startRects) {
+      if (d.growingIds.includes(r.id)) continue;
+      const want = moves[r.id] ?? d.startPositions[r.id]!;
+      const cur = current[r.id];
+      if (!cur) continue;
+      if (cur.position.x !== want.x || cur.position.y !== want.y) {
+        geometry[r.id] = { position: want };
+      }
+    }
+    if (animateNeighbours) {
+      const moved = Object.keys(geometry).filter((id) => !d.growingIds.includes(id));
+      if (moved.length) applyMoves(useCanvasStore, Object.fromEntries(moved.map((id) => [id, geometry[id]!.position!])), { animate: true });
+      // applyMoves already wrote positions; drop them so we don't double-write
+      for (const id of moved) delete geometry[id];
+    }
+  }
+
+  useCanvasStore.getState().applyGeometry(geometry);
 }
 
 export function ResizeHandles({ block, selected }: { block: Block; selected: boolean }) {
@@ -63,43 +141,96 @@ export function ResizeHandles({ block, selected }: { block: Block; selected: boo
       drag.current = null;
       return;
     }
+    const s = useCanvasStore.getState();
+    const selectedIds = s.selectedBlockIds.includes(block.id) && s.selectedBlockIds.length > 1
+      ? [...s.selectedBlockIds]
+      : [block.id];
+    const growingIds = selectedIds.filter((id) => s.blocks[id]);
+    const starts: DragStart['starts'] = {};
+    const startPositions: Record<string, Position> = {};
+    const startRects: PushRect[] = [];
+    for (const b of Object.values(s.blocks)) {
+      startPositions[b.id] = { ...b.position };
+      startRects.push({ id: b.id, ...visualRect(b) });
+    }
+    for (const id of growingIds) {
+      const b = s.blocks[id]!;
+      starts[id] = { position: { ...b.position }, size: { ...b.size } };
+    }
     drag.current = {
       handle,
       mouse: { x: e.clientX, y: e.clientY },
-      position: { ...block.position },
-      size: { ...block.size },
+      growingIds,
+      starts,
+      startPositions,
+      startRects,
       snapped: false,
+      live: Object.keys(s.blocks).length < 300,
+      lastResolveMs: 0,
+      raf: null,
+      pending: null,
     };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }, [block]);
 
+  const flush = useCallback((d: DragStart, applyNeighbours: boolean, animateNeighbours = false) => {
+    if (!d.pending) return;
+    const { dx, dy, aspectLock, fromCenter } = d.pending;
+    commitFrame(d, dx, dy, aspectLock, fromCenter, applyNeighbours, animateNeighbours);
+  }, []);
+
   const onMove = useCallback((e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const store = useCanvasStore.getState();
-    const next = applyResize({
-      position: d.position,
-      size: d.size,
-      handle: d.handle,
+    d.pending = {
       dx: e.clientX - d.mouse.x,
       dy: e.clientY - d.mouse.y,
-      zoom: store.viewport.zoom,
-      minSize: minSizeFor(block.type),
       aspectLock: e.shiftKey,
       fromCenter: e.altKey,
-    });
+    };
     if (!d.snapped) {
-      if (next.size.width === d.size.width && next.size.height === d.size.height
-        && next.position.x === d.position.x && next.position.y === d.position.y) return;
-      store.pushSnapshot('Resize block');
+      const first = d.starts[d.growingIds[0]!];
+      if (!first) return;
+      const preview = applyResize({
+        position: first.position,
+        size: first.size,
+        handle: d.handle,
+        dx: d.pending.dx,
+        dy: d.pending.dy,
+        zoom: useCanvasStore.getState().viewport.zoom,
+        minSize: minSizeFor(block.type),
+        aspectLock: d.pending.aspectLock,
+        fromCenter: d.pending.fromCenter,
+      });
+      if (preview.size.width === first.size.width && preview.size.height === first.size.height
+        && preview.position.x === first.position.x && preview.position.y === first.position.y) return;
+      useCanvasStore.getState().pushSnapshot('Resize block');
       d.snapped = true;
     }
-    store.resizeBlock(block.id, next.size, next.position);
-  }, [block.id, block.type]);
+    if (d.raf != null) return;
+    d.raf = requestAnimationFrame(() => {
+      const cur = drag.current;
+      if (!cur) return;
+      cur.raf = null;
+      const live = cur.live && shouldLivePreview(Object.keys(useCanvasStore.getState().blocks).length, cur.lastResolveMs);
+      cur.live = live;
+      flush(cur, live);
+    });
+  }, [block.type, flush]);
 
   const onUp = useCallback(() => {
+    const d = drag.current;
+    if (!d) return;
+    if (d.raf != null) {
+      cancelAnimationFrame(d.raf);
+      d.raf = null;
+    }
+    if (d.snapped && d.pending) {
+      // Final resolve always runs so neighbours settle even when live preview was skipped.
+      flush(d, true, !d.live);
+    }
     drag.current = null;
-  }, []);
+  }, [flush]);
 
   return (
     <>

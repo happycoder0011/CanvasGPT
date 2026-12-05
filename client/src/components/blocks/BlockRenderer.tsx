@@ -16,6 +16,7 @@ import { SourceToggle } from '@/components/blocks/SourceToggle';
 import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 import { collapseLabel, isCollapsed, visualSize } from '@/lib/collapse';
+import { usePushAnimating } from '@/lib/push';
 
 interface BlockRendererProps {
   block: Block;
@@ -37,6 +38,7 @@ export function BlockRenderer({ block }: BlockRendererProps) {
   const kindMeta = kind ? KIND_META[kind] : null;
   const title = typeof block.meta.title === 'string' ? block.meta.title : '';
   const collapsed = isCollapsed(block);
+  const pushing = usePushAnimating(block.id);
   const label = collapseLabel(block);
   const dragStart = useRef<{ mouse: Position; block: Position } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -146,11 +148,13 @@ export function BlockRenderer({ block }: BlockRendererProps) {
         connectSourceId === block.id && 'ring-2 ring-canvas-highlight',
         activeTool === 'connect' && 'cursor-crosshair',
       )}
+      data-push-animate={pushing ? "true" : undefined}
       style={{
         left: block.position.x,
         top: block.position.y,
         width: visualSize(block).width,
         height: visualSize(block).height,
+        transition: pushing ? 'left 150ms ease-out, top 150ms ease-out, box-shadow 150ms' : undefined,
         ...(kindMeta ? { borderColor: `${kindMeta.color}88`, borderLeftWidth: 3, borderLeftColor: kindMeta.color } : {}),
       }}
       data-kind={kind ?? undefined}
