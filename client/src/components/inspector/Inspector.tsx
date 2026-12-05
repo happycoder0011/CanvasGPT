@@ -5,7 +5,8 @@ import { Sparkles, Trash2, Copy, ArrowUpToLine, ArrowDownToLine } from 'lucide-r
 
 export function Inspector() {
   const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
-  const blocks = useCanvasStore((s) => s.blocks);
+  // Only the single selected block (not the whole map), so unrelated edits don't re-render the panel.
+  const soleBlock = useCanvasStore((s) => (s.selectedBlockIds.length === 1 ? s.blocks[s.selectedBlockIds[0]!] : undefined));
   const removeBlock = useCanvasStore((s) => s.removeBlock);
   const duplicateBlock = useCanvasStore((s) => s.duplicateBlock);
   const bringToFront = useCanvasStore((s) => s.bringToFront);
@@ -61,7 +62,7 @@ export function Inspector() {
   }
 
   const blockId = selectedIds[0]!;
-  const block = blocks[blockId];
+  const block = soleBlock;
   if (!block) return null;
 
   const handleAIChat = () => {

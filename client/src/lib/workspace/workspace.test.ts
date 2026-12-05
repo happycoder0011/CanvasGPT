@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useCanvasStore } from '@/stores/canvas.store';
-import { resetWorkspaceForTests, setWorkspaceKV, useWorkspaceStore } from '@/stores/workspace.store';
+import { resetWorkspaceForTests, SAVE_DEBOUNCE_MS, setWorkspaceKV, useWorkspaceStore } from '@/stores/workspace.store';
 import { CANVAS_PERSIST_KEY, CANVAS_STATE_TTL_MS } from '@/lib/persistence';
 import { canvasKey, loadWorkspace, memoryKV, pruneExpired, WORKSPACE_KEY } from './storage';
 import { childrenOf, createNode, emptyIndex, moveNode, pathOf, removeNode, renameNode, TreeError, validateTree } from './tree';
@@ -138,6 +138,23 @@ describe('workspace store', () => {
     await W().flush();
     expect(W().index.nodes[a]!.lastActive!).toBeGreaterThan(before);
     expect(b).toBeTruthy();
+  });
+
+  it('coalesces a burst of edits into one write; pan/zoom alone is deferred longer', async () => {
+    const id = W().activeId!;
+    let writes = 0;
+    const set = kv.set.bind(kv);
+    kv.set = async (k: string, v: unknown) => { if (k === `canvas:${id}`) writes++; return set(k, v); };
+    const block = C().addBlock('text', { x: 0, y: 0 }, 'x');
+    for (let i = 0; i < 60; i++) C().moveBlock(block, { x: i, y: i });
+    await new Promise((r) => setTimeout(r, SAVE_DEBOUNCE_MS + 300));
+    expect(writes).toBe(1);
+    expect((kv.data.get(`canvas:${id}`) as { blocks: Record<string, { position: { x: number } }> }).blocks[block]!.position.x).toBe(59);
+    for (let i = 0; i < 30; i++) C().setViewport({ x: i, y: i });
+    await new Promise((r) => setTimeout(r, SAVE_DEBOUNCE_MS + 300));
+    expect(writes).toBe(1); // view-only change: still waiting
+    await W().flush();
+    expect(writes).toBe(2);
   });
 
   it('deleting the open canvas opens another one', async () => {

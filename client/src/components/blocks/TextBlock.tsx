@@ -22,6 +22,7 @@ export function TextBlock({ block, onChange, isSelected, isEditing = false }: Te
       setEditing(false);
       return;
     }
+    if (!isEditing) dismissedRef.current = false;
     if (isEditing && !dismissedRef.current) {
       openedAtRef.current = Date.now();
       setEditing(true);

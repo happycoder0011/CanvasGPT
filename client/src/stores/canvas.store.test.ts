@@ -131,4 +131,18 @@ describe('toggleCollapsed', () => {
     expect(useCanvasStore.getState().blocks[id]!.collapsed).toBeFalsy();
     expect(useCanvasStore.getState().blocks[id]!.size).toEqual(before.size);
   });
+
+  it('bringToFront reorders z-order, and is a no-op (same array) when the block is already on top', () => {
+    const s = useCanvasStore.getState();
+    const a = s.addBlock('text', { x: 0, y: 0 });
+    const b = s.addBlock('text', { x: 10, y: 10 });
+    const c = s.addBlock('text', { x: 20, y: 20 });
+    const order0 = useCanvasStore.getState().blockOrder;
+    useCanvasStore.getState().bringToFront(c);
+    expect(useCanvasStore.getState().blockOrder).toBe(order0);
+    useCanvasStore.getState().bringToFront(a);
+    expect(useCanvasStore.getState().blockOrder).toEqual([b, c, a]);
+    // the blocks record (and so its key order, which drives the stable DOM order) is untouched
+    expect(Object.keys(useCanvasStore.getState().blocks)).toEqual([a, b, c]);
+  });
 });

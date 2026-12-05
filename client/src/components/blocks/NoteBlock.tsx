@@ -21,6 +21,7 @@ export function NoteBlock({ block, onChange, isSelected, isEditing = false }: No
       setEditing(false);
       return;
     }
+    if (!isEditing) dismissedRef.current = false;
     if (isEditing && !dismissedRef.current) {
       openedAtRef.current = Date.now();
       setEditing(true);

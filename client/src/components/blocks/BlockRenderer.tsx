@@ -1,4 +1,5 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { TextBlock } from './TextBlock';
 import { CodeBlock } from './CodeBlock';
@@ -7,123 +8,192 @@ import { DiagramBlock } from './DiagramBlock';
 import { TableBlock } from './TableBlock';
 import { DrawingBlock } from './DrawingBlock';
 import { cn } from '@/lib/utils';
-import type { Block, Position } from '@/types';
+import type { Block } from '@/types';
 import { GripHorizontal, X } from 'lucide-react';
 import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
 import { ResizeHandles } from '@/components/canvas/ResizeHandles';
 import { CollapseToggle } from '@/components/canvas/CollapseToggle';
 import { SourceToggle } from '@/components/blocks/SourceToggle';
+import { usePushAnimating } from '@/lib/push';
 import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 import { collapseLabel, isCollapsed, visualSize } from '@/lib/collapse';
-import { usePushAnimating } from '@/lib/push';
+import { beginBlockDrag, DRAG_THRESHOLD } from '@/lib/drag';
+import { useTransientPosition } from '@/lib/transient';
+import { LOD_ZOOM } from '@/lib/culling';
 
 interface BlockRendererProps {
-  block: Block;
+  id: string;
 }
 
-export function BlockRenderer({ block }: BlockRendererProps) {
-  const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
-  const selectBlock = useCanvasStore((s) => s.selectBlock);
-  const moveBlock = useCanvasStore((s) => s.moveBlock);
-  const bringToFront = useCanvasStore((s) => s.bringToFront);
-  const updateBlock = useCanvasStore((s) => s.updateBlock);
-  const activeTool = useCanvasStore((s) => s.activeTool);
-  const connectSourceId = useCanvasStore((s) => s.connectSourceId);
-  const handleConnectPick = useCanvasStore((s) => s.handleConnectPick);
+// z-order lookup, built once per blockOrder array (so a selector is O(1), not indexOf per block)
+const zCache = new WeakMap<string[], Map<string, number>>();
+function zIndexOf(order: string[], id: string): number {
+  let m = zCache.get(order);
+  if (!m) {
+    m = new Map(order.map((bid, i) => [bid, i]));
+    zCache.set(order, m);
+  }
+  return m.get(id) ?? 0;
+}
 
-  const isSelected = selectedBlockIds.includes(block.id);
-  const highlighted = useUIStore((s) => (s.highlights[block.id] ?? 0) > Date.now());
+const INTERACTIVE = 'input,textarea,select,button,a,[contenteditable="true"]';
+
+/** Subscribes to just this block, so a change elsewhere never re-renders it. */
+export const BlockRenderer = memo(function BlockRenderer({ id }: BlockRendererProps) {
+  const block = useCanvasStore((s) => s.blocks[id]);
+  if (!block) return null;
+  return <BlockView block={block} />;
+});
+
+/** Live content of a block; memoised so moving/selecting never re-renders markdown, mermaid or tables. */
+const BlockContent = memo(function BlockContent(props: {
+  block: Block;
+  onChange: (content: string) => void;
+  isSelected: boolean;
+  isEditing: boolean;
+}) {
+  switch (props.block.type) {
+    case 'text':
+    case 'ai-generated':
+      return <TextBlock {...props} />;
+    case 'code':
+      return <CodeBlock {...props} />;
+    case 'note':
+      return <NoteBlock {...props} />;
+    case 'diagram':
+      return <DiagramBlock {...props} />;
+    case 'table':
+      return <TableBlock {...props} />;
+    case 'drawing':
+      return <DrawingBlock {...props} />;
+    default:
+      return <TextBlock {...props} />;
+  }
+});
+
+const BlockView = memo(function BlockView({ block }: { block: Block }) {
+  const id = block.id;
+  const isSelected = useCanvasStore((s) => s.selectedBlockIds.includes(id));
+  const z = useCanvasStore((s) => zIndexOf(s.blockOrder, id));
+  const activeTool = useCanvasStore((s) => s.activeTool);
+  const isConnectSource = useCanvasStore((s) => s.connectSourceId === id);
+  const lod = useCanvasStore((s) => s.viewport.zoom < LOD_ZOOM);
+  const highlighted = useUIStore((s) => (s.highlights[id] ?? 0) > Date.now());
+  const pickerOpen = useUIStore((s) => s.picker?.blockId === id || s.linkDrag?.sourceId === id);
+  const pushing = usePushAnimating(id);
+  const live = useTransientPosition(id);
+  const position = live ?? block.position;
+
   const kind = isNoteKind(block.meta.kind) ? block.meta.kind : null;
   const kindMeta = kind ? KIND_META[kind] : null;
   const title = typeof block.meta.title === 'string' ? block.meta.title : '';
   const collapsed = isCollapsed(block);
-  const pushing = usePushAnimating(block.id);
   const label = collapseLabel(block);
-  const dragStart = useRef<{ mouse: Position; block: Position } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [isEditing, setIsEditing] = useState(false);
+  // Resize/+ handles only exist while the block is hovered, pressed or selected (a big saving at 1000 blocks).
+  const [hot, setHot] = useState(false);
+  const pressing = useRef(false);
+  const editOpenedAt = useRef(0);
 
-  // ── Drag: only from the header bar ──
-  const handleDragPointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (useCanvasStore.getState().activeTool === 'connect') {
-      handleConnectPick(block.id);
-      return;
-    }
-
-    selectBlock(block.id, e.shiftKey);
-    bringToFront(block.id);
-
-    dragStart.current = {
-      mouse: { x: e.clientX, y: e.clientY },
-      block: { ...block.position },
-    };
-
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }, [block.id, block.position, selectBlock, bringToFront, handleConnectPick]);
-
-  const handleDragPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragStart.current) return;
-    const zoom = useCanvasStore.getState().viewport.zoom;
-    const dx = (e.clientX - dragStart.current.mouse.x) / zoom;
-    const dy = (e.clientY - dragStart.current.mouse.y) / zoom;
-
-    moveBlock(block.id, {
-      x: dragStart.current.block.x + dx,
-      y: dragStart.current.block.y + dy,
+  const enterEdit = useCallback((at?: { x: number; y: number }) => {
+    editOpenedAt.current = Date.now();
+    flushSync(() => setIsEditing(true));
+    // Put the caret where the user clicked when that is an input (tables, code); text blocks focus themselves.
+    if (!at) return;
+    requestAnimationFrame(() => {
+      const el = document.elementFromPoint(at.x, at.y) as HTMLElement | null;
+      if (!el || !rootRef.current?.contains(el) || !el.matches('input,textarea,select,[contenteditable="true"]')) return;
+      if (document.activeElement !== el) el.focus();
     });
-  }, [block.id, moveBlock]);
-
-  const handleDragPointerUp = useCallback(() => {
-    dragStart.current = null;
   }, []);
 
+  // ── Pointer model ──
+  //  • title strip / border: drag immediately.
+  //  • body of a block that isn't being edited: press = maybe-drag. Past a few px it drags (and selects);
+  //    released without moving it is a click and enters edit mode.
+  //  • body of a block being edited: native text behaviour (caret, selection).
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    const inContent = !!target.closest('[data-block-content]');
+    const store = useCanvasStore.getState();
+
+    if (store.activeTool === 'connect') {
+      e.preventDefault();
+      e.stopPropagation();
+      store.handleConnectPick(id);
+      return;
+    }
+    if (inContent && e.currentTarget.getAttribute('data-editing') === 'true') {
+      e.stopPropagation(); // keep typing/selecting; don't pan the canvas
+      return;
+    }
+    if (target.closest('[data-block-header]') && target.closest(INTERACTIVE)) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && !rootRef.current?.contains(active)) active.blur();
+
+    const additive = e.shiftKey;
+    const claim = () => {
+      const st = useCanvasStore.getState();
+      st.selectBlock(id, additive);
+      st.bringToFront(id);
+    };
+    if (!inContent) {
+      claim();
+      beginBlockDrag(id, e, {});
+      return;
+    }
+    beginBlockDrag(id, e, {
+      threshold: DRAG_THRESHOLD,
+      onStart: claim,
+      onEnd: (moved, at) => {
+        if (moved) return;
+        claim();
+        enterEdit(at);
+      },
+    });
+  }, [id, enterEdit]);
+
   // Exit edit when the block is deselected
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isSelected) setIsEditing(false);
   }, [isSelected]);
 
-  // ── Select on content click (without starting drag) ──
-  const handleContentPointerDown = useCallback((e: React.PointerEvent) => {
-    e.stopPropagation(); // don't trigger canvas pan
-    if (useCanvasStore.getState().activeTool === 'connect') {
-      e.preventDefault();
-      handleConnectPick(block.id);
-      return;
-    }
-    selectBlock(block.id, e.shiftKey);
-    bringToFront(block.id);
-    setIsEditing(true);
-  }, [block.id, selectBlock, bringToFront, handleConnectPick]);
-
   const handleContentChange = useCallback((content: string) => {
-    updateBlock(block.id, { content });
-  }, [block.id, updateBlock]);
+    useCanvasStore.getState().updateBlock(id, { content });
+  }, [id]);
 
-  const renderContent = () => {
-    const props = { block, onChange: handleContentChange, isSelected, isEditing };
+  const handleKeyDownCapture = useCallback((e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    setIsEditing(false);
+    const a = document.activeElement as HTMLElement | null;
+    if (a && rootRef.current?.contains(a)) a.blur();
+  }, []);
 
-    switch (block.type) {
-      case 'text':
-      case 'ai-generated':
-        return <TextBlock {...props} />;
-      case 'code':
-        return <CodeBlock {...props} />;
-      case 'note':
-        return <NoteBlock {...props} />;
-      case 'diagram':
-        return <DiagramBlock {...props} />;
-      case 'table':
-        return <TableBlock {...props} />;
-      case 'drawing':
-        return <DrawingBlock {...props} />;
-      default:
-        return <TextBlock {...props} />;
-    }
-  };
+  const handleBlur = useCallback((e: React.FocusEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    if (Date.now() - editOpenedAt.current < 400) return;
+    setIsEditing(false);
+  }, []);
+
+  // Clear the pressed flag (and un-hover) when any pointer gesture ends.
+  useEffect(() => {
+    const up = () => {
+      if (!pressing.current) return;
+      pressing.current = false;
+      if (!rootRef.current?.matches(':hover')) setHot(false);
+    };
+    window.addEventListener('pointerup', up, true);
+    return () => window.removeEventListener('pointerup', up, true);
+  }, []);
+
+  const showHandles = !lod || isSelected;
+  const handlesLive = showHandles && (hot || isSelected || pickerOpen);
 
   const typeColors: Record<string, string> = {
     text: 'border-blue-500/30',
@@ -135,42 +205,74 @@ export function BlockRenderer({ block }: BlockRendererProps) {
     'ai-generated': 'border-canvas-highlight/30',
   };
 
+  const size = visualSize(block);
+  const rootStyle: React.CSSProperties = {
+    left: position.x,
+    top: position.y,
+    width: size.width,
+    height: size.height,
+    // Selected blocks (and the one with its + picker open) sit above their neighbours so handles and the picker stay reachable.
+    transition: pushing ? 'left 150ms ease-out, top 150ms ease-out, box-shadow 150ms' : undefined,
+    zIndex: z + (isSelected || pickerOpen ? 1_000_000 : 0),
+    ...(kindMeta ? { borderColor: `${kindMeta.color}88`, borderLeftWidth: 3, borderLeftColor: kindMeta.color } : {}),
+  };
+
+  // Zoomed far out: a flat placeholder (colour + title) instead of live markdown / mermaid / tables.
+  if (lod && !isSelected) {
+    return (
+      <div
+        data-canvas-block="true"
+        data-block-id={id}
+        data-lod="true"
+        data-kind={kind ?? undefined}
+        data-collapsed={collapsed ? 'true' : undefined}
+        className={cn(
+          'absolute rounded-lg border bg-canvas-surface overflow-hidden cursor-grab',
+          !kindMeta && (typeColors[block.type] ?? 'border-canvas-border'),
+          highlighted && 'canvas-pulse',
+        )}
+        style={rootStyle}
+        onPointerDown={handlePointerDown}
+      >
+        <div className="px-3 pt-2 text-[22px] leading-tight text-canvas-text/80 truncate select-none" style={kindMeta ? { color: kindMeta.color } : undefined}>
+          {label}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
+      ref={rootRef}
       data-canvas-block="true"
-      data-block-id={block.id}
-      data-editing={isEditing ? "true" : undefined}
+      data-block-id={id}
+      data-editing={isEditing ? 'true' : undefined}
       className={cn(
         'group absolute rounded-lg border bg-canvas-surface transition-shadow duration-150 flex flex-col',
+        activeTool === 'connect' ? 'cursor-crosshair' : 'cursor-grab',
         !kindMeta && (typeColors[block.type] ?? 'border-canvas-border'),
         highlighted && 'canvas-pulse',
         isSelected ? 'shadow-block-selected ring-1 ring-canvas-accent/50' : 'shadow-block',
-        connectSourceId === block.id && 'ring-2 ring-canvas-highlight',
-        activeTool === 'connect' && 'cursor-crosshair',
+        isConnectSource && 'ring-2 ring-canvas-highlight',
       )}
-      data-push-animate={pushing ? "true" : undefined}
-      style={{
-        left: block.position.x,
-        top: block.position.y,
-        width: visualSize(block).width,
-        height: visualSize(block).height,
-        transition: pushing ? 'left 150ms ease-out, top 150ms ease-out, box-shadow 150ms' : undefined,
-        ...(kindMeta ? { borderColor: `${kindMeta.color}88`, borderLeftWidth: 3, borderLeftColor: kindMeta.color } : {}),
-      }}
+      style={rootStyle}
       data-kind={kind ?? undefined}
-      data-collapsed={collapsed ? "true" : undefined}
+      data-push-animate={pushing ? 'true' : undefined}
+      data-collapsed={collapsed ? 'true' : undefined}
+      onPointerDown={handlePointerDown}
+      onPointerDownCapture={() => { pressing.current = true; setHot(true); }}
+      onPointerEnter={() => setHot(true)}
+      onPointerLeave={() => { if (!pressing.current) setHot(false); }}
+      onKeyDownCapture={handleKeyDownCapture}
     >
       {/* ── Drag handle header ── */}
       <div
         data-block-header="true"
         className={cn(
-          'flex items-center gap-1.5 px-2 py-1 cursor-grab active:cursor-grabbing select-none shrink-0 min-w-0',
+          'flex items-center gap-1.5 px-2 py-1 cursor-grab select-none shrink-0 min-w-0',
           !collapsed && 'border-b border-canvas-border/30',
           collapsed && 'flex-1 pr-7',
         )}
-        onPointerDown={handleDragPointerDown}
-        onPointerMove={handleDragPointerMove}
-        onPointerUp={handleDragPointerUp}
         onDoubleClick={(e) => {
           if (!collapsed) return;
           e.preventDefault();
@@ -201,20 +303,28 @@ export function BlockRenderer({ block }: BlockRendererProps) {
         )}
       </div>
 
-      {/* ── Content area — hidden while collapsed; overflow scrolls rather than spilling ── */}
+      {/* ── Content area — hidden while collapsed; overflow scrolls rather than spilling ──
+           Not editing: inert (no I-beams, no stolen pointer) so the whole body is a grab surface.
+           Editing: normal text behaviour. */}
       {!collapsed && (
         <div
           data-block-content="true"
-          className="flex-1 overflow-auto p-3 no-scrollbar min-h-0"
-          onPointerDown={handleContentPointerDown}
+          className={cn(
+            'flex-1 overflow-auto p-3 no-scrollbar min-h-0',
+            isEditing
+              ? 'cursor-text'
+              : 'cursor-grab select-none [&_*]:pointer-events-none [&_*]:select-none',
+          )}
+          onBlur={handleBlur}
         >
-          {renderContent()}
+          <BlockContent block={block} onChange={handleContentChange} isSelected={isSelected} isEditing={isEditing} />
         </div>
       )}
+
       {block.source && !collapsed && <SourceToggle source={block.source} />}
 
-      <ConnectorHandles block={block} />
-      <ResizeHandles block={block} selected={isSelected} />
+      {handlesLive && <ConnectorHandles block={block} />}
+      {handlesLive && <ResizeHandles block={block} selected={isSelected} />}
       <CollapseToggle block={block} selected={isSelected} />
 
       {/* ── Delete badge: fully outside the top-right corner, clear of the NE resize handle ── */}
@@ -245,4 +355,4 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       </button>
     </div>
   );
-}
+});

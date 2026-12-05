@@ -22,7 +22,7 @@ export function useCanvasGestures() {
     };
   }, []);
 
-  const onWheel = useCallback((e: React.WheelEvent) => {
+  const onWheel = useCallback((e: React.WheelEvent | WheelEvent) => {
     e.preventDefault();
     const store = useCanvasStore.getState();
 

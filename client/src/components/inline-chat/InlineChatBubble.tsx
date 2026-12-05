@@ -16,10 +16,8 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const closeChat = useInlineChatStore((s) => s.closeChat);
-  const blocks = useCanvasStore((s) => s.blocks);
+  const block = useCanvasStore((s) => s.blocks[chat.blockId]);
   const { streamAI, applyAction } = useAI();
-
-  const block = blocks[chat.blockId];
 
   // Auto-focus input
   useEffect(() => {

@@ -10,6 +10,10 @@ import {
 } from '@/lib/workspace/storage';
 
 export const SAVE_DEBOUNCE_MS = 400;
+/** A viewport/selection-only change (panning, zooming, clicking) isn't worth a write right away. */
+export const SAVE_VIEW_DEBOUNCE_MS = 1500;
+/** Continuous edits still reach disk at least this often. */
+export const SAVE_MAX_WAIT_MS = 4000;
 
 interface WorkspaceState {
   index: WorkspaceIndex;
@@ -35,6 +39,8 @@ interface WorkspaceState {
 // ─── persistence controller (module-level: one active canvas at a time) ───
 let kv: KV = idbKV;
 let timer: ReturnType<typeof setTimeout> | null = null;
+let idleHandle: number | null = null;
+let firstPendingAt = 0;
 let suspended = 0;
 let unsub: (() => void) | null = null;
 /** Content references at last load/save; a change means real (content) activity. */
@@ -85,6 +91,8 @@ function loadIntoStore(rec: PersistedCanvasState | null) {
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
   async function persistNow() {
     if (timer) { clearTimeout(timer); timer = null; }
+    if (idleHandle !== null && typeof cancelIdleCallback === 'function') { cancelIdleCallback(idleHandle); idleHandle = null; }
+    firstPendingAt = 0;
     const id = get().activeId;
     if (!id || !get().index.nodes[id]) return;
     const refs = contentRefs();
@@ -99,10 +107,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     }
   }
 
-  function schedule() {
+  /** Run the save when the browser is idle (never in the middle of a drag/animation frame). */
+  function runWhenIdle() {
+    timer = null;
+    if (typeof requestIdleCallback === 'function') {
+      idleHandle = requestIdleCallback(() => { idleHandle = null; void persistNow(); }, { timeout: 1500 });
+    } else {
+      void persistNow();
+    }
+  }
+
+  /**
+   * Debounced: content edits save 400 ms after the last change (at most every 4 s while editing
+   * continuously); view-only changes (pan/zoom/selection) wait 1.5 s. Saves run on idle.
+   */
+  function schedule(contentChanged = true) {
     if (suspended || !get().activeId) return;
+    const now = Date.now();
+    if (!firstPendingAt) firstPendingAt = now;
+    const wait = contentChanged ? SAVE_DEBOUNCE_MS : SAVE_VIEW_DEBOUNCE_MS;
+    const capped = Math.max(0, Math.min(wait, firstPendingAt + SAVE_MAX_WAIT_MS - now));
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { void persistNow(); }, SAVE_DEBOUNCE_MS);
+    timer = setTimeout(runWhenIdle, capped);
   }
 
   async function doInit(opts: { now?: number }) {
@@ -125,7 +151,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       loadIntoStore(rec);
       set({ index, activeId, ready: true, fresh: loaded.fresh, pruned: pr.removed });
       unsub?.();
-      unsub = useCanvasStore.subscribe(schedule);
+      unsub = useCanvasStore.subscribe((st, prev) => {
+        const content = st.blocks !== prev.blocks || st.connections !== prev.connections
+          || st.blockOrder !== prev.blockOrder || st.book !== prev.book;
+        const view = st.viewport !== prev.viewport || st.selectedBlockIds !== prev.selectedBlockIds
+          || st.selectedConnectionId !== prev.selectedConnectionId;
+        if (content) schedule(true);
+        else if (view) schedule(false);
+      });
   }
 
   async function commitIndex(index: WorkspaceIndex) {
@@ -190,7 +223,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const { index, activeId } = get();
       const r = removeNode(index, id);
       const closingActive = !!activeId && r.removedCanvasIds.includes(activeId);
-      if (closingActive && timer) { clearTimeout(timer); timer = null; }
+      if (closingActive && timer) { clearTimeout(timer); timer = null; firstPendingAt = 0; }
       for (const cid of r.removedCanvasIds) await deleteCanvasRecord(kv, cid);
       await commitIndex(r.index);
       if (closingActive) {
@@ -212,6 +245,7 @@ export function resetWorkspaceForTests() {
   unsub = null;
   if (timer) clearTimeout(timer);
   timer = null;
+  firstPendingAt = 0;
   baseline = [];
   useWorkspaceStore.setState({ index: { version: 1, nodes: {}, lastOpenedId: null }, activeId: null, ready: false, fresh: false, pruned: [] });
 }

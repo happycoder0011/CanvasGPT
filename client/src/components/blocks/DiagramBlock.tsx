@@ -1,5 +1,4 @@
-import React, { useCallback, useRef, useEffect, useState } from 'react';
-import mermaid from 'mermaid';
+import React, { useCallback, useRef, useEffect, useLayoutEffect, useState } from 'react';
 import type { Block } from '@/types';
 
 interface DiagramBlockProps {
@@ -9,21 +8,37 @@ interface DiagramBlockProps {
   isEditing?: boolean;
 }
 
-// Initialize mermaid once
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'dark',
-  themeVariables: {
-    primaryColor: '#533483',
-    primaryTextColor: '#eaeaea',
-    primaryBorderColor: '#0f3460',
-    lineColor: '#8892a4',
-    secondaryColor: '#16213e',
-    tertiaryColor: '#1a1a2e',
-    fontFamily: 'ui-monospace, monospace',
-    fontSize: '12px',
-  },
-});
+// mermaid is ~0.5 MB: load it on first use, initialise once, and cache rendered SVGs by source
+// so scrolling a diagram back into view (or an undo) doesn't re-run the layout engine.
+type Mermaid = typeof import('mermaid').default;
+let mermaidPromise: Promise<Mermaid> | null = null;
+function loadMermaid(): Promise<Mermaid> {
+  mermaidPromise ??= import('mermaid').then((m) => {
+    m.default.initialize({
+      startOnLoad: false,
+      theme: 'dark',
+      themeVariables: {
+        primaryColor: '#533483',
+        primaryTextColor: '#eaeaea',
+        primaryBorderColor: '#0f3460',
+        lineColor: '#8892a4',
+        secondaryColor: '#16213e',
+        tertiaryColor: '#1a1a2e',
+        fontFamily: 'ui-monospace, monospace',
+        fontSize: '12px',
+      },
+    });
+    return m.default;
+  });
+  return mermaidPromise;
+}
+
+const SVG_CACHE_MAX = 200;
+const svgCache = new Map<string, string>();
+function cacheSvg(src: string, svg: string) {
+  svgCache.set(src, svg);
+  if (svgCache.size > SVG_CACHE_MAX) svgCache.delete(svgCache.keys().next().value as string);
+}
 
 let renderCounter = 0;
 
@@ -45,28 +60,42 @@ function fitSvg(svg: string): string {
   });
 }
 
-export function DiagramBlock({ block, onChange, isSelected }: DiagramBlockProps) {
+export function DiagramBlock({ block, onChange, isSelected, isEditing = false }: DiagramBlockProps) {
   const [editing, setEditing] = useState(false);
-  const [svg, setSvg] = useState<string>('');
+  const dismissedRef = useRef(false);
+  const source = block.content.trim();
+  const [svg, setSvg] = useState<string>(() => svgCache.get(source) ?? '');
   const [error, setError] = useState<string>('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Render mermaid diagram
+  // A click on the preview (parent edit mode) opens the source editor; Esc / deselect closes it.
+  useLayoutEffect(() => {
+    if (!isSelected) { dismissedRef.current = false; setEditing(false); return; }
+    if (!isEditing) dismissedRef.current = false;
+    if (isEditing && !dismissedRef.current) setEditing(true);
+  }, [isEditing, isSelected]);
+
+  // Render mermaid diagram (not on size changes: the SVG scales with its box)
   useEffect(() => {
-    if (editing || !block.content.trim()) {
+    if (editing || !source) {
       setSvg('');
       setError('');
       return;
     }
+    const cached = svgCache.get(source);
+    if (cached) { setSvg(cached); setError(''); return; }
 
     let cancelled = false;
 
     async function render() {
       try {
+        const mermaid = await loadMermaid();
         const id = `mermaid-${block.id}-${++renderCounter}`;
-        const { svg: result } = await mermaid.render(id, block.content.trim());
+        const { svg: result } = await mermaid.render(id, source);
+        const fitted = fitSvg(result);
+        cacheSvg(source, fitted);
         if (!cancelled) {
-          setSvg(fitSvg(result));
+          setSvg(fitted);
           setError('');
         }
       } catch (e) {
@@ -79,7 +108,7 @@ export function DiagramBlock({ block, onChange, isSelected }: DiagramBlockProps)
 
     render();
     return () => { cancelled = true; };
-  }, [block.content, block.id, editing, block.size.width, block.size.height]);
+  }, [source, block.id, editing]);
 
   useEffect(() => {
     if (editing && textareaRef.current) {
@@ -104,6 +133,7 @@ export function DiagramBlock({ block, onChange, isSelected }: DiagramBlockProps)
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     e.stopPropagation();
     if (e.key === 'Escape') {
+      dismissedRef.current = true;
       setEditing(false);
     }
   }, []);

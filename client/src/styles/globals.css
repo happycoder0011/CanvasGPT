@@ -51,3 +51,10 @@
   }
   .toast-in { animation: toast-in 0.18s ease-out; }
 }
+
+/* While a block is being dragged, every element shows the grabbing cursor. */
+html[data-dragging] *,
+html[data-dragging] {
+  cursor: grabbing !important;
+  user-select: none !important;
+}

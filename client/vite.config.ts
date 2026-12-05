@@ -2,6 +2,38 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { readFileSync } from 'fs';
+import { createHash } from 'crypto';
+
+/**
+ * Emits dist/sw.js: the template in sw/sw.template.js plus the app-shell file list
+ * (entry chunk + its static imports + CSS), versioned by a hash of those names.
+ */
+function pwaPrecache(): Plugin {
+  return {
+    name: 'canvasgpt-pwa-precache',
+    apply: 'build',
+    generateBundle(_opts, bundle) {
+      const shell = new Set<string>();
+      const visit = (file: string) => {
+        const c = bundle[file];
+        if (!c || shell.has(file) || c.type !== 'chunk') return;
+        shell.add(file);
+        c.imports.forEach(visit);
+        const css = (c as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata?.importedCss;
+        css?.forEach((f) => shell.add(f));
+      };
+      for (const [file, c] of Object.entries(bundle)) if (c.type === 'chunk' && c.isEntry) visit(file);
+      const urls = [...shell].sort().map((f) => `/${f}`);
+      const version = createHash('sha1').update(urls.join('|')).digest('hex').slice(0, 10);
+      const tpl = readFileSync(path.resolve(__dirname, 'sw/sw.template.js'), 'utf8');
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: tpl.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(urls)),
+      });
+    },
+  };
+}
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as { version: string };
 
@@ -31,7 +63,9 @@ function onnxWasmFromCdn(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), onnxWasmFromCdn()],
+  plugins: [react(), pwaPrecache(), onnxWasmFromCdn()],
+  // Lets parallel dev servers on one checkout avoid sharing the dep-optimizer cache.
+  ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),
   // jsPDF is loaded lazily for PDF export; pre-bundle it so dev doesn't reload on first use.
   // transformers.js is loaded only from the voice worker, never the main bundle.
   optimizeDeps: { include: ['jspdf'], exclude: ['@huggingface/transformers'] },

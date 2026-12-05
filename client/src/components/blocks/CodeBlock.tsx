@@ -8,7 +8,7 @@ interface CodeBlockProps {
   isEditing?: boolean;
 }
 
-export function CodeBlock({ block, onChange, isSelected }: CodeBlockProps) {
+export function CodeBlock({ block, onChange, isSelected, isEditing = false }: CodeBlockProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -16,6 +16,14 @@ export function CodeBlock({ block, onChange, isSelected }: CodeBlockProps) {
       ref.current.value = block.content;
     }
   }, [block.content]);
+
+  // Clicking the (inert) preview enters edit mode: focus and put the caret at the end.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !isEditing || !isSelected || document.activeElement === el) return;
+    el.focus();
+    el.selectionStart = el.selectionEnd = el.value.length;
+  }, [isEditing, isSelected]);
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     onChange(e.target.value);

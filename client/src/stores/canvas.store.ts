@@ -468,6 +468,7 @@ export const useCanvasStore = create<CanvasState>()(
 
     bringToFront: (id) =>
       set((state) => {
+        if (state.blockOrder[state.blockOrder.length - 1] === id) return;
         state.blockOrder = [...state.blockOrder.filter((bid) => bid !== id), id];
       }),
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useCanvasGestures } from '@/hooks/useCanvasGestures';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
@@ -6,17 +6,97 @@ import { BlockRenderer } from '@/components/blocks/BlockRenderer';
 import { InlineChatBubble } from '@/components/inline-chat/InlineChatBubble';
 import { ConnectionsLayer } from './ConnectionsLayer';
 import { useUIStore } from '@/stores/ui.store';
+import { computeVisible, publishVisible, useVisible } from '@/lib/culling';
+
+const GRID = 20;
+
+/** Only the blocks near the viewport are mounted (see lib/culling.ts); the DOM order never changes. */
+const VisibleBlocks = memo(function VisibleBlocks() {
+  const { blockIds } = useVisible();
+  return <>{blockIds.map((id) => <BlockRenderer key={id} id={id} />)}</>;
+});
+
+const ZoomIndicator = memo(function ZoomIndicator() {
+  const zoom = useCanvasStore((s) => s.viewport.zoom);
+  return (
+    <div className="absolute bottom-4 right-4 px-3 py-1 bg-canvas-surface/80 backdrop-blur rounded-md text-canvas-muted text-xs font-mono">
+      {Math.round(zoom * 100)}%
+    </div>
+  );
+});
+
+/** Inline chats live in screen space, so they follow the viewport; subscribe only while any are open. */
+const ChatBubbles = memo(function ChatBubbles() {
+  const chats = useInlineChatStore((s) => s.chats);
+  const list = Object.values(chats);
+  const viewport = useCanvasStore((s) => (list.length ? s.viewport : null));
+  if (!list.length || !viewport) return null;
+  return <>{list.map((chat) => <InlineChatBubble key={chat.id} chat={chat} viewport={viewport} />)}</>;
+});
 
 export function Canvas() {
-  const viewport = useCanvasStore((s) => s.viewport);
-  const blocks = useCanvasStore((s) => s.blocks);
-  const blockOrder = useCanvasStore((s) => s.blockOrder);
   const activeTool = useCanvasStore((s) => s.activeTool);
   const deselectAll = useCanvasStore((s) => s.deselectAll);
-  const chats = useInlineChatStore((s) => s.chats);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const patternRef = useRef<SVGPatternElement>(null);
 
   const { onWheel, onPointerDown, onPointerMove, onPointerUp } = useCanvasGestures();
+
+  // Pan/zoom is one CSS transform on the world layer, written straight to the DOM from the store:
+  // moving the viewport never re-renders a block.
+  useLayoutEffect(() => {
+    const apply = (vp: { x: number; y: number; zoom: number }) => {
+      const w = worldRef.current;
+      if (w) w.style.transform = `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})`;
+      const p = patternRef.current;
+      if (p) {
+        const g = GRID * vp.zoom;
+        p.setAttribute('width', String(g));
+        p.setAttribute('height', String(g));
+        p.setAttribute('x', String(vp.x % g));
+        p.setAttribute('y', String(vp.y % g));
+      }
+    };
+    apply(useCanvasStore.getState().viewport);
+    return useCanvasStore.subscribe((s, prev) => { if (s.viewport !== prev.viewport) apply(s.viewport); });
+  }, []);
+
+  // Culling: recompute which blocks/edges are near the viewport when anything relevant changes.
+  useLayoutEffect(() => {
+    const el = canvasRef.current;
+    const size = { width: el?.clientWidth || window.innerWidth, height: el?.clientHeight || window.innerHeight };
+    const recompute = () => {
+      const s = useCanvasStore.getState();
+      const pinned = new Set<string>(s.selectedBlockIds);
+      if (s.connectSourceId) pinned.add(s.connectSourceId);
+      const link = useUIStore.getState().linkDrag;
+      if (link) pinned.add(link.sourceId);
+      publishVisible(computeVisible(s.blocks, s.connections, s.viewport, size, pinned));
+    };
+    recompute();
+    const unsub = useCanvasStore.subscribe((s, p) => {
+      if (s.blocks !== p.blocks || s.connections !== p.connections || s.viewport !== p.viewport
+        || s.selectedBlockIds !== p.selectedBlockIds || s.connectSourceId !== p.connectSourceId) recompute();
+    });
+    const unsubUI = useUIStore.subscribe((s, p) => { if (s.linkDrag?.sourceId !== p.linkDrag?.sourceId) recompute(); });
+    const ro = new ResizeObserver(() => {
+      if (!el) return;
+      size.width = el.clientWidth; size.height = el.clientHeight;
+      recompute();
+    });
+    if (el) ro.observe(el);
+    return () => { unsub(); unsubUI(); ro.disconnect(); };
+  }, []);
+
+  // React registers wheel listeners as passive, so preventDefault (stop browser zoom/scroll) needs a native one.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const handler = (e: WheelEvent) => { useUIStore.getState().markInteraction(); onWheel(e); };
+    el.addEventListener('wheel', handler, { passive: false });
+    return () => el.removeEventListener('wheel', handler);
+  }, [onWheel]);
 
   // Check if the click landed on the canvas background (not on a block)
   const isCanvasBackground = useCallback((e: React.MouseEvent) => {
@@ -51,25 +131,18 @@ export function Canvas() {
   return (
     <div
       ref={canvasRef}
+      data-canvas-root="true"
       className="absolute inset-0 overflow-hidden bg-canvas-bg"
-      onWheel={(e) => { useUIStore.getState().markInteraction(); onWheel(e); }}
       onPointerDown={(e) => { useUIStore.getState().markInteraction(); onPointerDown(e); }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onClick={handleCanvasClick}
       style={{ cursor, touchAction: 'none' }}
     >
-      {/* Grid pattern */}
+      {/* Grid pattern (attributes are updated imperatively with the viewport) */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-10">
         <defs>
-          <pattern
-            id="grid"
-            width={20 * viewport.zoom}
-            height={20 * viewport.zoom}
-            patternUnits="userSpaceOnUse"
-            x={viewport.x % (20 * viewport.zoom)}
-            y={viewport.y % (20 * viewport.zoom)}
-          >
+          <pattern ref={patternRef} id="grid" width={GRID} height={GRID} patternUnits="userSpaceOnUse" x={0} y={0}>
             <circle cx="1" cy="1" r="1" fill="#533483" />
           </pattern>
         </defs>
@@ -77,31 +150,13 @@ export function Canvas() {
       </svg>
 
       {/* Transform layer */}
-      <div
-        className="absolute origin-top-left"
-        style={{
-          transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
-          willChange: 'transform',
-        }}
-      >
+      <div ref={worldRef} className="absolute origin-top-left" style={{ willChange: 'transform' }}>
         <ConnectionsLayer />
-
-        {blockOrder.map((id) => {
-          const block = blocks[id];
-          if (!block) return null;
-          return <BlockRenderer key={id} block={block} />;
-        })}
+        <VisibleBlocks />
       </div>
 
-      {/* Inline chats — rendered in screen space */}
-      {Object.values(chats).map((chat) => (
-        <InlineChatBubble key={chat.id} chat={chat} viewport={viewport} />
-      ))}
-
-      {/* Zoom indicator */}
-      <div className="absolute bottom-4 right-4 px-3 py-1 bg-canvas-surface/80 backdrop-blur rounded-md text-canvas-muted text-xs font-mono">
-        {Math.round(viewport.zoom * 100)}%
-      </div>
+      <ChatBubbles />
+      <ZoomIndicator />
     </div>
   );
 }
