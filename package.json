@@ -16,7 +16,8 @@
     "start": "npm run start --workspace=server",
     "start:server": "npm run start --workspace=server",
     "deploy": "npm run build:client && wrangler pages deploy dist --project-name canvasgpt",
-    "pages:dev": "npm run build:client && wrangler pages dev dist --compatibility-flags nodejs_compat"
+    "pages:dev": "npm run build:client && wrangler pages dev dist --compatibility-flags nodejs_compat",
+    "test": "npm run test --workspace=client"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

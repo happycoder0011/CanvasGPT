@@ -6,6 +6,7 @@ interface DrawingBlockProps {
   block: Block;
   onChange: (content: string) => void;
   isSelected: boolean;
+  isEditing?: boolean;
 }
 
 interface Point {

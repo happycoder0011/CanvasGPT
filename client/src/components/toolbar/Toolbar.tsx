@@ -1,6 +1,7 @@
 import React from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { cn } from '@/lib/utils';
+import { isBlockTool } from '@/lib/geometry';
 import type { ToolMode } from '@/types';
 import {
   MousePointer2,
@@ -11,6 +12,7 @@ import {
   GitBranch,
   Table,
   Pencil,
+  Spline,
   ZoomIn,
   ZoomOut,
   RotateCcw,
@@ -25,6 +27,7 @@ const tools: { mode: ToolMode; icon: React.FC<{ className?: string }>; label: st
   { mode: 'diagram', icon: GitBranch, label: 'Diagram (D)' },
   { mode: 'table', icon: Table, label: 'Table' },
   { mode: 'drawing', icon: Pencil, label: 'Draw (P)' },
+  { mode: 'connect', icon: Spline, label: 'Connect (L)' },
 ];
 
 export function Toolbar() {
@@ -32,48 +35,84 @@ export function Toolbar() {
   const setActiveTool = useCanvasStore((s) => s.setActiveTool);
   const zoom = useCanvasStore((s) => s.zoom);
   const setViewport = useCanvasStore((s) => s.setViewport);
+  const addBlockAtViewportCenter = useCanvasStore((s) => s.addBlockAtViewportCenter);
+  const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
+  const addConnection = useCanvasStore((s) => s.addConnection);
+  const connectSourceId = useCanvasStore((s) => s.connectSourceId);
+
+  const handleToolClick = (mode: ToolMode) => {
+    if (isBlockTool(mode)) {
+      addBlockAtViewportCenter(mode);
+      return;
+    }
+
+    if (mode === 'connect') {
+      if (selectedBlockIds.length === 2) {
+        addConnection(selectedBlockIds[0]!, selectedBlockIds[1]!);
+        setActiveTool('select');
+        return;
+      }
+      setActiveTool('connect');
+      return;
+    }
+
+    setActiveTool(mode);
+  };
 
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 px-2 py-1.5 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl shadow-lg">
-      {tools.map(({ mode, icon: Icon, label }) => (
+    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1">
+      <div className="flex items-center gap-1 px-2 py-1.5 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl shadow-lg">
+        {tools.map(({ mode, icon: Icon, label }) => (
+          <button
+            key={mode}
+            onClick={() => handleToolClick(mode)}
+            className={cn(
+              'p-2 rounded-lg transition-all duration-150',
+              activeTool === mode
+                ? 'bg-canvas-accent text-white shadow-sm'
+                : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30',
+            )}
+            title={label}
+            aria-label={label}
+          >
+            <Icon className="w-4 h-4" />
+          </button>
+        ))}
+
+        <div className="w-px h-6 bg-canvas-border mx-1" />
+
         <button
-          key={mode}
-          onClick={() => setActiveTool(mode)}
-          className={cn(
-            'p-2 rounded-lg transition-all duration-150',
-            activeTool === mode
-              ? 'bg-canvas-accent text-white shadow-sm'
-              : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30',
-          )}
-          title={label}
+          onClick={() => zoom(1.15)}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Zoom in"
         >
-          <Icon className="w-4 h-4" />
+          <ZoomIn className="w-4 h-4" />
         </button>
-      ))}
+        <button
+          onClick={() => zoom(0.85)}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Zoom out"
+        >
+          <ZoomOut className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Reset view"
+        >
+          <RotateCcw className="w-4 h-4" />
+        </button>
+      </div>
 
-      <div className="w-px h-6 bg-canvas-border mx-1" />
-
-      <button
-        onClick={() => zoom(1.15)}
-        className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-        title="Zoom in"
-      >
-        <ZoomIn className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => zoom(0.85)}
-        className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-        title="Zoom out"
-      >
-        <ZoomOut className="w-4 h-4" />
-      </button>
-      <button
-        onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
-        className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-        title="Reset view"
-      >
-        <RotateCcw className="w-4 h-4" />
-      </button>
+      {activeTool === 'connect' && (
+        <div className="px-3 py-1 rounded-full bg-canvas-surface/90 border border-canvas-border text-[11px] text-canvas-muted shadow">
+          {connectSourceId
+            ? 'Click a target block to link them'
+            : selectedBlockIds.length === 1
+              ? 'Click a target block to link them'
+              : 'Click a source block, then a target block'}
+        </div>
+      )}
     </div>
   );
 }

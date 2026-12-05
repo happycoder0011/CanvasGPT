@@ -4,29 +4,29 @@ import { Toolbar } from '@/components/toolbar/Toolbar';
 import { Inspector } from '@/components/inspector/Inspector';
 import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
 import { useKeyboard } from '@/hooks/useKeyboard';
+import { useCanvasPersistence } from '@/hooks/useCanvasPersistence';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { Sparkles, Key, MessageSquare, X, Send, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Seed some example blocks on first load
-function useSeedBlocks() {
-  const addBlock = useCanvasStore((s) => s.addBlock);
-  const blocks = useCanvasStore((s) => s.blocks);
-
+// Seed example blocks only when nothing has been restored from IndexedDB.
+function useSeedBlocks(ready: boolean) {
   React.useEffect(() => {
-    if (Object.keys(blocks).length > 0) return;
+    if (!ready) return;
+    const store = useCanvasStore.getState();
+    if (Object.keys(store.blocks).length > 0) return;
 
-    addBlock('text', { x: 100, y: 150 }, '# Welcome to CanvasGPT!\n\nAn AI-powered **brainstorming canvas**. Double-click to edit blocks.\n\n- Double-click canvas to create blocks\n- Drag the **header bar** to move\n- Select a block → `Cmd+K` for AI editing\n- Supports $E = mc^2$ and $$\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$$');
+    store.addBlock('text', { x: 100, y: 150 }, '# Welcome to CanvasGPT!\n\nAn AI-powered **brainstorming canvas**. Click a block to edit it.\n\n- Click a toolbar tool to add a block at the centre of the view\n- Drag the **header bar** to move\n- Select a block → `Cmd+K` for AI editing\n- Press **L**, then click two blocks to link them\n- Supports $E = mc^2$ and $$\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$$');
 
-    addBlock('code', { x: 480, y: 150 }, 'function fibonacci(n: number): number {\n  if (n <= 1) return n;\n  return fibonacci(n - 1) + fibonacci(n - 2);\n}');
+    store.addBlock('code', { x: 480, y: 150 }, 'function fibonacci(n: number): number {\n  if (n <= 1) return n;\n  return fibonacci(n - 1) + fibonacci(n - 2);\n}');
 
-    addBlock('note', { x: 100, y: 420 }, '**Pro tip:** Select a block → press `Cmd+K` → AI edits inline!\n\nSupports *markdown*, **bold**, ~~strikethrough~~');
+    store.addBlock('note', { x: 100, y: 420 }, '**Pro tip:** Select a block → press `Cmd+K` → AI edits inline!\n\nSupports *markdown*, **bold**, ~~strikethrough~~');
 
-    addBlock('diagram', { x: 480, y: 520 }, 'graph TD\n  A[User Input] --> B[Canvas]\n  B --> C[Block System]\n  C --> D[AI Engine]\n  D --> E[Inline Chat]\n  E --> C');
+    store.addBlock('diagram', { x: 480, y: 520 }, 'graph TD\n  A[User Input] --> B[Canvas]\n  B --> C[Block System]\n  C --> D[AI Engine]\n  D --> E[Inline Chat]\n  E --> C');
 
-    addBlock('table', { x: 100, y: 680 });
-  }, []);
+    store.addBlock('table', { x: 100, y: 680 });
+  }, [ready]);
 }
 
 function ProviderButton() {
@@ -160,8 +160,9 @@ function Footer() {
 }
 
 export default function App() {
+  const ready = useCanvasPersistence();
   useKeyboard();
-  useSeedBlocks();
+  useSeedBlocks(ready);
 
   return (
     <div className="w-screen h-screen bg-canvas-bg relative overflow-hidden">

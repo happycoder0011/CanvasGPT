@@ -5,6 +5,7 @@ interface CodeBlockProps {
   block: Block;
   onChange: (content: string) => void;
   isSelected: boolean;
+  isEditing?: boolean;
 }
 
 export function CodeBlock({ block, onChange, isSelected }: CodeBlockProps) {

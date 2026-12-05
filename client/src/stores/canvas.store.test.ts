@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_BLOCK_SIZES, useCanvasStore } from './canvas.store';
+
+describe('canvas store', () => {
+  beforeEach(() => {
+    useCanvasStore.getState().resetCanvas();
+  });
+
+  it('adds a block at the viewport centre, accounting for pan, zoom and size', () => {
+    useCanvasStore.getState().setViewport({ x: 100, y: 50, zoom: 2 });
+    const id = useCanvasStore.getState().addBlockAtViewportCenter(
+      'text',
+      'hello',
+      { width: 800, height: 600 },
+    );
+    const block = useCanvasStore.getState().blocks[id]!;
+    const size = DEFAULT_BLOCK_SIZES.text;
+    // centre is (150, 125); block origin is centre minus half size
+    expect(block.position).toEqual({
+      x: 150 - size.width / 2,
+      y: 125 - size.height / 2,
+    });
+    expect(block.content).toBe('hello');
+    expect(useCanvasStore.getState().selectedBlockIds).toEqual([id]);
+  });
+
+  it('staggers repeated adds so they do not stack on the same origin', () => {
+    const screen = { width: 800, height: 600 };
+    const a = useCanvasStore.getState().addBlockAtViewportCenter('text', 'a', screen);
+    const b = useCanvasStore.getState().addBlockAtViewportCenter('text', 'b', screen);
+    const pa = useCanvasStore.getState().blocks[a]!.position;
+    const pb = useCanvasStore.getState().blocks[b]!.position;
+    expect(pb).not.toEqual(pa);
+    expect(pb.x).toBe(pa.x + 28);
+    expect(pb.y).toBe(pa.y + 28);
+  });
+
+  it('creates a connection between two blocks and follows deletions', () => {
+    const a = useCanvasStore.getState().addBlock('text', { x: 0, y: 0 });
+    const b = useCanvasStore.getState().addBlock('code', { x: 200, y: 0 });
+    const id = useCanvasStore.getState().addConnection(a, b);
+    expect(id).toBeTruthy();
+    expect(useCanvasStore.getState().connections).toHaveLength(1);
+    expect(useCanvasStore.getState().addConnection(b, a)).toBeNull();
+    useCanvasStore.getState().removeBlock(a);
+    expect(useCanvasStore.getState().connections).toHaveLength(0);
+  });
+
+  it('picks source then target in connect mode', () => {
+    const a = useCanvasStore.getState().addBlock('text', { x: 0, y: 0 });
+    const b = useCanvasStore.getState().addBlock('code', { x: 200, y: 0 });
+    useCanvasStore.getState().setActiveTool('connect');
+    useCanvasStore.getState().handleConnectPick(a);
+    expect(useCanvasStore.getState().connectSourceId).toBe(a);
+    useCanvasStore.getState().handleConnectPick(b);
+    expect(useCanvasStore.getState().connections).toHaveLength(1);
+    expect(useCanvasStore.getState().activeTool).toBe('select');
+  });
+});

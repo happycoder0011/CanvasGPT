@@ -12,8 +12,27 @@ export function Inspector() {
   const sendToBack = useCanvasStore((s) => s.sendToBack);
   const updateBlock = useCanvasStore((s) => s.updateBlock);
   const openChat = useInlineChatStore((s) => s.openChat);
+  const selectedConnectionId = useCanvasStore((s) => s.selectedConnectionId);
+  const removeConnection = useCanvasStore((s) => s.removeConnection);
 
   const selectedIds = selectedBlockIds;
+
+  if (selectedConnectionId) {
+    return (
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg">
+        <p className="text-canvas-text text-xs font-medium">Connection</p>
+        <p className="text-[10px] text-canvas-muted font-mono mt-1">{selectedConnectionId.slice(0, 8)}</p>
+        <button
+          onClick={() => removeConnection(selectedConnectionId)}
+          className="mt-3 w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          Delete link
+        </button>
+        <p className="mt-2 text-[10px] text-canvas-muted/70">Or press Delete / Backspace</p>
+      </div>
+    );
+  }
 
   if (selectedIds.length === 0) {
     return (
@@ -22,7 +41,9 @@ export function Inspector() {
           Select a block to inspect
         </p>
         <div className="mt-4 space-y-2 text-[10px] text-canvas-muted/70">
-          <p>Double-click to create a block</p>
+          <p>Click a toolbar tool to add a block</p>
+          <p>Click a block to edit it</p>
+          <p>Connect (L): click two blocks to link them</p>
           <p>Cmd+K to open AI chat</p>
           <p>Shift+click to multi-select</p>
           <p>Scroll to zoom, Shift+drag to pan</p>

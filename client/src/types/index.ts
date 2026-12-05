@@ -30,6 +30,12 @@ export interface Block {
   updatedAt: number;
 }
 
+export interface Connection {
+  id: string;
+  sourceId: string;
+  targetId: string;
+}
+
 // ============================================
 // INLINE CHAT
 // ============================================
@@ -77,7 +83,7 @@ export interface CanvasViewport {
   zoom: number;
 }
 
-export type ToolMode = 'select' | 'pan' | 'text' | 'code' | 'note' | 'diagram' | 'table' | 'drawing';
+export type ToolMode = 'select' | 'pan' | 'text' | 'code' | 'note' | 'diagram' | 'table' | 'drawing' | 'connect';
 
 // ============================================
 // AI REQUEST/RESPONSE

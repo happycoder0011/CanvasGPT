@@ -9,6 +9,8 @@ An AI-powered brainstorming canvas with inline editing. Think Cursor + Notion AI
 ## Features
 
 - **Infinite Canvas** — Pan, zoom, drag blocks freely
+- **Quick add** — Click a toolbar tool (or press T, C, N, D, P) to drop a block at the centre of the current view
+- **Links** — Press `L` or click Connect, then click two blocks to draw an arrow that follows them
 - **Inline AI Chat** — Select a block, press `Cmd+K`, edit with AI contextually
 - **Block Types** — Text, Code, Notes, Diagrams, Tables, Drawing
 - **Markdown Rendering** — Bold, italic, code, lists, blockquotes with live preview
@@ -59,11 +61,19 @@ wrangler pages secret put GEMINI_API_KEY --project-name canvasgpt
 
 ## How It Works
 
-1. Double-click the canvas to create a block
-2. Drag the header bar to move blocks
-3. Double-click block content to edit
-4. Select a block and press **Cmd+K** to open inline AI chat
-5. AI returns structured actions (replace, append, insert, new_block) applied directly to your content
+1. Click a tool in the top toolbar (Text, Code, Note, Diagram, Table, Draw) to add a block at the centre of what you're looking at. Repeating the same tool offsets the new block so they don't stack. You can also click or double-click the canvas to place a block under the cursor.
+2. Click a text, note, or code block to edit it in place. Drag the header bar to move blocks.
+3. Click **Connect** (or press `L`), then click a source block and a target block to draw a link. Click a link and press Delete to remove it. If two blocks are already selected, Connect links them immediately.
+4. Select a block and press **Cmd+K** to open inline AI chat. AI returns structured actions (replace, append, insert, new_block) applied directly to your content.
+5. Shortcuts: `V` select, `Space` (hold) pan, `T` text, `C` code, `N` note, `D` diagram, `P` draw, `L` connect.
+
+## Persistence
+
+Canvas blocks, links, the viewport, and the current selection are saved in **IndexedDB** (via `idb-keyval`) and restored the next time you open the app. The API key and provider still use `localStorage`.
+
+Saved canvas state **expires after 24 hours of inactivity**. Activity includes editing blocks or links, panning and zooming, and bringing the tab back to the foreground. If you return after the window has elapsed, the stored canvas is cleared and the welcome blocks are seeded again.
+
+The window is `CANVAS_STATE_TTL_MS` in `client/src/lib/persistence.ts` (default `24 * 60 * 60 * 1000`). Change that constant to adjust the expiry.
 
 ## Project Structure
 

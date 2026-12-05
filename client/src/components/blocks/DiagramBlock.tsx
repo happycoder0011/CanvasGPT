@@ -6,6 +6,7 @@ interface DiagramBlockProps {
   block: Block;
   onChange: (content: string) => void;
   isSelected: boolean;
+  isEditing?: boolean;
 }
 
 // Initialize mermaid once

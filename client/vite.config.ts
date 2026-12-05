@@ -13,6 +13,10 @@ export default defineConfig({
     outDir: '../dist',
     emptyOutDir: true,
   },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+  },
   server: {
     port: 5173,
     proxy: {

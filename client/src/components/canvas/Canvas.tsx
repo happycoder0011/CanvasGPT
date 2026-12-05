@@ -4,6 +4,8 @@ import { useCanvasGestures } from '@/hooks/useCanvasGestures';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
 import { BlockRenderer } from '@/components/blocks/BlockRenderer';
 import { InlineChatBubble } from '@/components/inline-chat/InlineChatBubble';
+import { ConnectionsLayer } from './ConnectionsLayer';
+import { isBlockTool } from '@/lib/geometry';
 import type { BlockType } from '@/types';
 
 export function Canvas() {
@@ -12,6 +14,7 @@ export function Canvas() {
   const blockOrder = useCanvasStore((s) => s.blockOrder);
   const activeTool = useCanvasStore((s) => s.activeTool);
   const addBlock = useCanvasStore((s) => s.addBlock);
+  const selectBlock = useCanvasStore((s) => s.selectBlock);
   const deselectAll = useCanvasStore((s) => s.deselectAll);
   const chats = useInlineChatStore((s) => s.chats);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -24,19 +27,26 @@ export function Canvas() {
     // Walk up from target — if we hit a block before the canvas root, it's not background
     let el: HTMLElement | null = target;
     while (el && el !== canvasRef.current) {
-      if (el.dataset.canvasBlock === 'true') return false;
+      if (el.dataset.canvasBlock === 'true' || el.dataset.connectionId) return false;
       el = el.parentElement;
     }
     return true;
   }, []);
 
+  const placeBlockAtEvent = useCallback((e: React.MouseEvent, type: BlockType) => {
+    const pos = screenToCanvas(e.clientX, e.clientY);
+    const id = addBlock(type, pos);
+    selectBlock(id);
+    return id;
+  }, [addBlock, selectBlock, screenToCanvas]);
+
   const handleCanvasDoubleClick = useCallback((e: React.MouseEvent) => {
     if (!isCanvasBackground(e)) return;
 
-    const pos = screenToCanvas(e.clientX, e.clientY);
     const toolToBlockType: Record<string, BlockType> = {
       select: 'text',
       pan: 'text',
+      connect: 'text',
       text: 'text',
       code: 'code',
       note: 'note',
@@ -46,14 +56,31 @@ export function Canvas() {
     };
 
     const blockType = toolToBlockType[activeTool] ?? 'text';
-    addBlock(blockType, pos);
-  }, [activeTool, addBlock, screenToCanvas, isCanvasBackground]);
+    placeBlockAtEvent(e, blockType);
+  }, [activeTool, placeBlockAtEvent, isCanvasBackground]);
 
   const handleCanvasClick = useCallback((e: React.MouseEvent) => {
-    if (isCanvasBackground(e)) {
-      deselectAll();
+    if (!isCanvasBackground(e)) return;
+
+    if (isBlockTool(activeTool)) {
+      placeBlockAtEvent(e, activeTool);
+      return;
     }
-  }, [deselectAll, isCanvasBackground]);
+
+    if (activeTool === 'connect') {
+      useCanvasStore.getState().setConnectSource(null);
+      deselectAll();
+      return;
+    }
+
+    deselectAll();
+  }, [activeTool, deselectAll, isCanvasBackground, placeBlockAtEvent]);
+
+  const cursor =
+    activeTool === 'pan' ? 'grab'
+    : activeTool === 'connect' ? 'crosshair'
+    : isBlockTool(activeTool) ? 'cell'
+    : 'default';
 
   return (
     <div
@@ -65,7 +92,7 @@ export function Canvas() {
       onPointerUp={onPointerUp}
       onClick={handleCanvasClick}
       onDoubleClick={handleCanvasDoubleClick}
-      style={{ cursor: activeTool === 'pan' ? 'grab' : 'default', touchAction: 'none' }}
+      style={{ cursor, touchAction: 'none' }}
     >
       {/* Grid pattern */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-10">
@@ -92,15 +119,12 @@ export function Canvas() {
           willChange: 'transform',
         }}
       >
-        {/* Blocks */}
+        <ConnectionsLayer />
+
         {blockOrder.map((id) => {
           const block = blocks[id];
           if (!block) return null;
-          return (
-            <div key={id} data-canvas-block="true">
-              <BlockRenderer block={block} />
-            </div>
-          );
+          return <BlockRenderer key={id} block={block} />;
         })}
       </div>
 

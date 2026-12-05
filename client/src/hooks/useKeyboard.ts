@@ -1,9 +1,49 @@
 import { useEffect } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
+import { isBlockTool } from '@/lib/geometry';
+import type { ToolMode } from '@/types';
+
+const TOOL_SHORTCUTS: Record<string, ToolMode> = {
+  v: 'select',
+  t: 'text',
+  c: 'code',
+  n: 'note',
+  d: 'diagram',
+  p: 'drawing',
+  l: 'connect',
+};
+
+export function isEditingText(el: Element | null = document.activeElement): boolean {
+  if (!el) return false;
+  return (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    (el as HTMLElement).isContentEditable
+  );
+}
+
+/** True when Backspace/Delete should remove the current selection, not edit text. */
+export function shouldDeleteSelection(
+  e: KeyboardEvent,
+  active: Element | null = typeof document !== 'undefined' ? document.activeElement : null,
+): boolean {
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return false;
+  if (isEditingText(active)) return false;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest?.('[data-canvas-block="true"]')) return false;
+  // A block can be mid-edit (textarea mounted) even if a leftover click
+  // stole focus — never delete in that state.
+  if (typeof document !== 'undefined' && document.querySelector('[data-canvas-block="true"][data-editing="true"]')) {
+    return false;
+  }
+  return true;
+}
 
 export function useKeyboard() {
   useEffect(() => {
+    let panPrevious: ToolMode | null = null;
+
     function handleKeyDown(e: KeyboardEvent) {
       const meta = e.metaKey || e.ctrlKey;
       const store = useCanvasStore.getState();
@@ -47,22 +87,33 @@ export function useKeyboard() {
           selectedContent,
           position: chatPosition,
         });
+        return;
       }
 
-      // Escape — Close active chat or deselect
+      // Escape — Close active chat, cancel connect, or deselect
       if (e.key === 'Escape') {
         if (chatStore.activeChatId) {
           chatStore.closeChat(chatStore.activeChatId);
+        } else if (store.activeTool === 'connect') {
+          store.setActiveTool('select');
         } else {
           store.deselectAll();
         }
+        return;
       }
 
-      // Delete / Backspace — Remove selected blocks
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditingText()) {
+      if (isEditingText()) return;
+
+      // Delete / Backspace — Remove selected connection or blocks
+      if (shouldDeleteSelection(e)) {
         e.preventDefault();
-        const selectedIds = [...store.selectedBlockIds];
-        selectedIds.forEach((id) => store.removeBlock(id));
+        if (store.selectedConnectionId) {
+          store.removeConnection(store.selectedConnectionId);
+        } else {
+          const selectedIds = [...store.selectedBlockIds];
+          selectedIds.forEach((id) => store.removeBlock(id));
+        }
+        return;
       }
 
       // Cmd+D — Duplicate
@@ -70,26 +121,52 @@ export function useKeyboard() {
         e.preventDefault();
         const selectedIds = [...store.selectedBlockIds];
         selectedIds.forEach((id) => store.duplicateBlock(id));
+        return;
       }
 
       // Cmd+A — Select all
-      if (meta && e.key === 'a' && !isEditingText()) {
+      if (meta && e.key === 'a') {
         e.preventDefault();
         store.selectMultiple(Object.keys(store.blocks));
+        return;
+      }
+
+      if (meta) return;
+
+      // Hold Space to pan
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        panPrevious = store.activeTool;
+        store.setActiveTool('pan');
+        return;
+      }
+
+      const tool = TOOL_SHORTCUTS[e.key.toLowerCase()];
+      if (tool) {
+        e.preventDefault();
+        if (isBlockTool(tool)) {
+          store.addBlockAtViewportCenter(tool);
+        } else if (tool === 'connect' && store.selectedBlockIds.length === 2) {
+          store.addConnection(store.selectedBlockIds[0]!, store.selectedBlockIds[1]!);
+          store.setActiveTool('select');
+        } else {
+          store.setActiveTool(tool);
+        }
+      }
+    }
+
+    function handleKeyUp(e: KeyboardEvent) {
+      if (e.code === 'Space' && panPrevious) {
+        useCanvasStore.getState().setActiveTool(panPrevious);
+        panPrevious = null;
       }
     }
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
   }, []);
-}
-
-function isEditingText(): boolean {
-  const el = document.activeElement;
-  if (!el) return false;
-  return (
-    el.tagName === 'INPUT' ||
-    el.tagName === 'TEXTAREA' ||
-    (el as HTMLElement).isContentEditable
-  );
 }

@@ -21,6 +21,9 @@ export function BlockRenderer({ block }: BlockRendererProps) {
   const resizeBlock = useCanvasStore((s) => s.resizeBlock);
   const bringToFront = useCanvasStore((s) => s.bringToFront);
   const updateBlock = useCanvasStore((s) => s.updateBlock);
+  const activeTool = useCanvasStore((s) => s.activeTool);
+  const connectSourceId = useCanvasStore((s) => s.connectSourceId);
+  const handleConnectPick = useCanvasStore((s) => s.handleConnectPick);
 
   const isSelected = selectedBlockIds.includes(block.id);
   const dragStart = useRef<{ mouse: Position; block: Position } | null>(null);
@@ -33,6 +36,11 @@ export function BlockRenderer({ block }: BlockRendererProps) {
     e.preventDefault();
     e.stopPropagation();
 
+    if (useCanvasStore.getState().activeTool === 'connect') {
+      handleConnectPick(block.id);
+      return;
+    }
+
     selectBlock(block.id, e.shiftKey);
     bringToFront(block.id);
 
@@ -42,7 +50,7 @@ export function BlockRenderer({ block }: BlockRendererProps) {
     };
 
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }, [block.id, block.position, selectBlock, bringToFront]);
+  }, [block.id, block.position, selectBlock, bringToFront, handleConnectPick]);
 
   const handleDragPointerMove = useCallback((e: React.PointerEvent) => {
     if (!dragStart.current) return;
@@ -87,20 +95,30 @@ export function BlockRenderer({ block }: BlockRendererProps) {
     resizeStart.current = null;
   }, []);
 
+  // Exit edit when the block is deselected
+  React.useEffect(() => {
+    if (!isSelected) setIsEditing(false);
+  }, [isSelected]);
+
   // ── Select on content click (without starting drag) ──
   const handleContentPointerDown = useCallback((e: React.PointerEvent) => {
     e.stopPropagation(); // don't trigger canvas pan
+    if (useCanvasStore.getState().activeTool === 'connect') {
+      e.preventDefault();
+      handleConnectPick(block.id);
+      return;
+    }
     selectBlock(block.id, e.shiftKey);
     bringToFront(block.id);
     setIsEditing(true);
-  }, [block.id, selectBlock, bringToFront]);
+  }, [block.id, selectBlock, bringToFront, handleConnectPick]);
 
   const handleContentChange = useCallback((content: string) => {
     updateBlock(block.id, { content });
   }, [block.id, updateBlock]);
 
   const renderContent = () => {
-    const props = { block, onChange: handleContentChange, isSelected };
+    const props = { block, onChange: handleContentChange, isSelected, isEditing };
 
     switch (block.type) {
       case 'text':
@@ -133,10 +151,15 @@ export function BlockRenderer({ block }: BlockRendererProps) {
 
   return (
     <div
+      data-canvas-block="true"
+      data-block-id={block.id}
+      data-editing={isEditing ? "true" : undefined}
       className={cn(
         'absolute rounded-lg border bg-canvas-surface transition-shadow duration-150 flex flex-col',
         typeColors[block.type] ?? 'border-canvas-border',
         isSelected ? 'shadow-block-selected ring-1 ring-canvas-accent/50' : 'shadow-block',
+        connectSourceId === block.id && 'ring-2 ring-canvas-highlight',
+        activeTool === 'connect' && 'cursor-crosshair',
       )}
       style={{
         left: block.position.x,

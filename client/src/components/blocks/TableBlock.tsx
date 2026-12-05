@@ -6,6 +6,7 @@ interface TableBlockProps {
   block: Block;
   onChange: (content: string) => void;
   isSelected: boolean;
+  isEditing?: boolean;
 }
 
 type TableData = string[][];
