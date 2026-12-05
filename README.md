@@ -1,145 +1,146 @@
 # CanvasGPT
 
-An AI-powered brainstorming canvas with inline editing. Think Cursor + Notion AI + FigJam — on an infinite canvas.
+A local-first infinite canvas for reading notes. Type or dictate a note, and the map agent places it, links it, and keeps summaries — or drop text, code, diagrams, tables and drawings yourself.
 
-**[Live Demo](https://canvasgpt.pages.dev)**
+**[Live demo](https://canvasgpt.pages.dev/)**
 
-![CanvasGPT](screenshot.png)
+![CanvasGPT canvas with resize handles, a connector handle and a delete badge](docs/images/live-resize.png)
 
 ## Features
 
-- **Infinite Canvas** — Pan, zoom, drag blocks freely
-- **Quick add** — Click a toolbar tool (or press T, C, N, D, P) to drop a block at the centre of the current view
-- **Links** — Press `L` or click Connect, then click two blocks to draw an arrow that follows them
-- **Inline AI Chat** — Select a block, press `Cmd+K`, edit with AI contextually
-- **Block Types** — Text, Code, Notes, Diagrams, Tables, Drawing
-- **Markdown Rendering** — Bold, italic, code, lists, blockquotes with live preview
-- **Math Formulas** — Inline `$E=mc^2$` and block `$$\sum_{i=1}^n$$` via KaTeX
-- **Mermaid Diagrams** — Write mermaid syntax, see rendered flowcharts/sequence diagrams
-- **Interactive Tables** — Editable grid with add/remove rows & columns
-- **Drawing Canvas** — Freehand drawing with color picker and stroke width
-- **Collapse** — A chevron in the bottom-right corner (hover, or always when collapsed) shrinks a block to a title-bar strip; the stored size is restored on expand. Shortcut: Cmd/Ctrl+.
-- **Resize** — Drag any edge or corner (shown on hover and when selected). Shift keeps the aspect ratio, Alt resizes from the centre, double-click a handle to fit the height to the content. Size is saved with the canvas and included in export.
-- **Multi-select** — Shift+click to select multiple blocks
-- **Dual AI Providers** — Free (Gemini 2.5 Flash) or Pro (Claude with your own key)
+### Canvas basics
 
-## Tech Stack
+- **Infinite canvas** — Pan (scroll, hold Space, Shift-drag on empty canvas, or the hand tool) and zoom (Cmd/Ctrl-scroll or the toolbar).
+- **Toolbar-only block creation** — Click a toolbar tool, or press `T`, `C`, `N`, `D` or `P`, to drop a block at the centre of the current view. Repeats are staggered so they don't stack. Clicks and drags on the canvas never create a block. Table has no shortcut; use the toolbar.
+- **Block types** — Text, Code, Notes, Diagrams (Mermaid), interactive Tables, and freehand Drawing (colour and stroke width).
+- **Markdown and math** — Bold, italic, code, lists and blockquotes render live. Inline `$E=mc^2$` and block `$$…$$` math use KaTeX.
+- **Click to edit** — A click on a text, note or code block opens the editor. Drag the header bar to move a block. Links follow the block.
+- **Links and typed edges** — Press `L` or click Connect, then click a source and a target. If two blocks are already selected, Connect links them immediately. Edges can carry a relation and a label (`contains`, `supports`, `contradicts`, `example-of`, `causes`, `leads-to`, and others), drawn in colour on the arrow. Click a link and press Delete to remove it.
+- **+ connector handle** — Each block has + handles on the right and bottom. Click + to pick a note kind or block type; the new block is created on that side, already linked, fanned out so it doesn't overlap. Drag from a handle onto another block to link them; dropping on empty canvas creates nothing.
+- **× delete** — A round × sits outside the top-right corner (on hover, and always when the block is selected). The Inspector, the Delete key and the agent all use the same delete action, which removes the block and its edges and is undoable.
+- **Resize** — Eight handles on the edges and corners appear on hover and when the block is selected, and they stay clear of the + handles and the × badge. Dragging is zoom-aware and respects a minimum size. Shift keeps the aspect ratio, Alt resizes from the centre, and double-clicking a handle fits the height to the content. Growing a block pushes overlapping neighbours aside with a gap, and one undo restores everything. Size is saved with the canvas and included in export.
+- **Collapse** — A chevron in the bottom-right corner (on hover, and always when the block is selected or already collapsed) shrinks the block to a one-line title bar in the same place. The stored size, position and links are kept, and expanding restores the exact size. Shortcut: **Cmd/Ctrl+.** — double-click the collapsed title bar to expand it. Collapse is saved and included in export. Notes start open.
+- **Selection** — Shift-click adds or removes a block from the selection. Cmd/Ctrl+A selects all. Delete or Backspace removes the selection, but is ignored while a block is being edited.
+- **Undo** — The toolbar Undo button reverts the last change, including a whole agent turn.
+- **Inline AI** — Select a single block and press Cmd/Ctrl+K to edit it with AI (replace, append, insert, or a new block). Uses Gemini 2.5 Flash via a shared server key when `GEMINI_API_KEY` is configured, or Claude with your own Anthropic key from Settings.
+- **Auto-layout** — The toolbar network button tidies a connected graph into a layered left-to-right tree.
 
-| Layer | Tech |
-|-------|------|
-| Frontend | React 19, TypeScript, Vite |
-| State | Zustand + Immer |
-| Styling | Tailwind CSS |
-| Markdown | react-markdown, remark-math, rehype-katex |
-| Diagrams | Mermaid |
-| AI | Anthropic Claude / Google Gemini |
-| Deployment | Cloudflare Pages + Pages Functions |
+### Reading-notes agent
 
-## Getting Started
+The only input is the floating bar at the bottom centre. There is no chat panel. Type or dictate one note and press Enter. Results land on the canvas as nodes and edges, with a short status line under the bar. The only other fixed UI is the toolbar and the sidebar toggle.
 
-```bash
-# Clone
-git clone https://github.com/happycoder0011/CanvasGPT.git
-cd CanvasGPT
-
-# Install
-npm install
-
-# Run (starts client on :5173, server on :3001)
-npm run dev
-```
-
-### AI Setup
-
-**Free tier (default):** Uses Gemini 2.5 Flash — no key needed locally, works out of the box on the deployed version.
-
-**Pro tier:** Click the provider button (top-right), switch to Claude, and paste your Anthropic API key. Stored in localStorage only.
-
-**For deployment**, set the Gemini key as a Cloudflare secret:
-
-```bash
-wrangler pages secret put GEMINI_API_KEY --project-name canvasgpt
-```
-
-## How It Works
-
-1. Click a tool in the top toolbar (Text, Code, Note, Diagram, Table, Draw) to add a block at the centre of what you're looking at. Repeating the same tool offsets the new block so they don't stack. New blocks are only created from the toolbar (or its keyboard shortcuts); clicking or dragging on the canvas never creates one.
-2. Click a text, note, or code block to edit it in place. Drag the header bar to move blocks.
-3. Click **Connect** (or press `L`), then click a source block and a target block to draw a link. Click a link and press Delete to remove it. If two blocks are already selected, Connect links them immediately.
-4. Select a block and press **Cmd+K** to open inline AI chat. AI returns structured actions (replace, append, insert, new_block) applied directly to your content.
-5. Shortcuts: `V` select, `Space` (hold) pan, `T` text, `C` code, `N` note, `D` diagram, `P` draw, `L` connect.
-
-## Reading-notes agent (input bar)
-
-The bar at the bottom centre is the only input. Type or dictate one note at a time and press Enter. The agent decides each note's kind (quote, idea, person, event, definition, example, question, reflection, takeaway), places it under the right chapter or concept, links it with typed edges, merges near-duplicates, and refreshes chapter and book summaries every few notes. Results appear on the canvas, with a short status line under the bar.
-
-* `Book: Atomic Habits by James Clear` sets the book root. `Chapter 3` or `Ch 3: …` moves the reading cursor.
-* Commands start with `/` (or a verb such as *summarise*, *tidy*, *connect*), and `? question` asks the agent. Long answers become nodes.
-* The 🎤 button dictates in session mode: pause or say "next note" to commit each note.
-* **Grok setup:** open Settings (key button, top right) → *Map agent · xAI Grok*, paste your `xai-…` key and optionally change the model (default `grok-4.7`). The key stays in this browser's localStorage. Requests go through `/api/agent/chat` (Express in dev, a Pages Function in production), which can also use the `XAI_API_KEY` env var. Without a key, offline rules handle classify, place, merge, tidy and summarise.
-* Toolbar Undo (Cmd+Shift+Z) reverts a whole agent turn.
+- The agent classifies each note (quote, idea, person, event, definition, example, question, reflection, takeaway), places it under the right chapter or concept, draws typed relations, merges near-duplicates, auto-lays out the map, and refreshes chapter and book summaries every few notes.
+- **Distillation** — A long ramble becomes a short title (at most six words) and one to three tight bullets (at most 25 words in total). Filler is dropped. The effort goes into classification and links, not a transcript. Your full dictation is kept on the note; use **Show original** to see it. It is omitted from the PDF. Quotes are kept word for word. A ramble with several ideas can be split into linked notes; a restatement is merged into the existing note.
+- `Book: Atomic Habits by James Clear` sets the book root. `Chapter 3` or `Ch 3: …` moves the reading cursor. Title-case chapter names and `Chapter N: Short Title` are treated as chapters.
+- Commands start with `/` (or a verb such as *summarise*, *tidy*, *connect*). `? question` asks the agent; long answers become nodes.
+- **Dictation** — The mic button runs a session: pause, or say "next note", to commit each note. Interim text shows in the bar while you talk. The button is hidden in browsers without the Web Speech API (for example Firefox).
+- **Grok** — Open Settings (the gear in the toolbar) → *Map agent · xAI Grok*, paste your `xai-…` key, and optionally change the model (default `grok-4.7`). The key stays in this browser's localStorage. Requests go through the `/api/agent/chat` proxy (Express in dev, a Pages Function in production), which can also use an `XAI_API_KEY` environment variable. Never put a key in the repo or in chat.
+- **Offline fallback** — Without a key, or if a request fails, a rules engine on the same tool path classifies, places, merges, tidies and summarises. It cannot answer questions or run free-form commands, and the wording is weaker than Grok's.
 
 Design, research and limits: [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md).
 
-## Export and import
+### Library
 
-* **Export:** use the toolbar ⬇ button, or press **Cmd/Ctrl+S** for the whole canvas and **Shift+Cmd/Ctrl+S** for just the selection. You get one `<book-title-or-canvas>-YYYY-MM-DD.canvasgpt.json` file with every block (drawings embedded as data URLs), the links with their relations and labels, the viewport and the agent's book state. API keys and settings are never included.
-* **Import:** use the toolbar ⬆ button, or drop a `.canvasgpt.json` file on the canvas, then choose **Replace** (restores the file exactly, including view and agent state) or **Merge** (adds it beside your content with new ids). Invalid files are rejected with a toast and your canvas is left as it was.
-* Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md).
+Your work is a local-first workspace of canvases in nestable folders, stored in **IndexedDB**.
 
-## PDF export
+- The **sidebar** starts collapsed to one icon at the top left, with the open canvas's name shown faintly beside it. Open it to create canvases and folders, rename (double-click or ✎), delete (with a confirmation), drag a row onto a folder (or onto empty space for the top level), and click a canvas to switch (pending saves are flushed first).
+- **Cmd/Ctrl+K** with no single block selected opens a quick switcher.
+- A folder's export action, or the sidebar's, writes a `.canvasgpt.json` workspace file (`format: "canvasgpt-workspace"`). Importing it recreates the tree in a new folder. A single-canvas file can also be opened as a **New canvas**.
+- The agent always works on the open canvas. Switching waits for any agent turn in progress to finish.
+- On first load, an older single-canvas save is moved into **My Canvas** without losing anything. API keys and settings stay in `localStorage` and are never exported.
 
-**Export → A4 PDF…** turns the whole canvas (or the current selection) into a printable reading-notes document: A4 portrait or landscape, optional cover page (title, author, date and the *Book summary* note), running headers and `N / M` page numbers. Notes are re-laid out in reading order (book → chapter or cluster → notes) in one to three columns; groups stay together when they fit, and long notes split across columns with a "(continued)" marker. Links between notes on the same page are drawn as arrows; links that cross pages become "see p.N" references. Text is real, selectable PDF text. See [docs/PDF_EXPORT.md](docs/PDF_EXPORT.md) for the library choice, the layout algorithm and the limits.
+**Retention**
 
-## Canvases and folders
+- Each canvas is deleted after **30 days without content edits**.
+- When you open a canvas with **5 days or fewer** left, a banner says *"This canvas will be deleted in N days. Download it to keep a copy."* with an inline **Download (.canvasgpt.json)** button. Dismissing it or exporting hides it for the rest of the browser session. Canvases in the warning window also show a small `Nd` badge in the sidebar.
+- Only content changes refresh the clock (editing, moving or deleting blocks and links, agent changes, imports). Opening, panning, zooming, selecting and exporting do not, so the warning reflects how long the work has been untouched. Any edit pushes expiry back to 30 days.
+- At startup, expired canvases are removed, except the canvas being opened (its banner says it has expired). A toast names whatever was removed. Empty folders are kept.
 
-Your work is a local workspace of canvases organised in nestable folders. The **sidebar** is collapsed to one icon at the top left by default, with the open canvas's name shown faintly next to it. Open it to:
+Storage layout: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md#6-local-storage-layout-for-reference).
 
-* create canvases and folders (or a canvas or subfolder inside a folder, from the row's hover actions)
-* rename inline (double-click or ✎)
-* delete (with a confirmation)
-* drag a row onto a folder to move it, or onto empty space to move it to the top level
-* click a canvas to switch to it (pending saves are flushed first)
+### Import and export
 
-**Cmd/Ctrl+K** with no single block selected opens a quick switcher. A folder's ⬇ action and the sidebar's ⬇ export that folder or the whole workspace as one `.canvasgpt.json` (`format: "canvasgpt-workspace"`). Importing such a file recreates the tree in a new folder. A single-canvas file can also be opened as a **New canvas**.
+- **`.canvasgpt.json`** — Export the whole canvas or a selection from the toolbar ⬇ menu, or press **Cmd/Ctrl+S** / **Shift+Cmd/Ctrl+S**. The filename comes from the book title or `canvas`, plus the date. Drawings are embedded as data URLs. Import from the toolbar ⬆ button, or drop a file on the canvas, then choose **Replace** (restores the file exactly, including the view and agent state) or **Merge** (adds it beside your content with new ids). Invalid files are rejected with a toast and the canvas is left as it was. API keys and settings are never included.
+- **A4 PDF** — **Export → A4 PDF…** re-lays out the whole canvas or the current selection as a printable document (portrait or landscape, optional cover, running headers and page numbers). Notes flow in reading order in one to three columns. Same-page links are arrows; cross-page links become "see p.N" references. Text is selectable. Mermaid diagrams are embedded as images (or printed as source if rasterising fails). Hindi, emoji and other non-Latin text are rasterised with the browser's fonts so they still appear. Drawings are titled "Drawing". After export, a toast offers **Save PDF** — a backup click Safari often needs if the automatic download was ignored. Collapsed blocks print expanded. Raw dictation (`Show original`) is not printed.
 
-The agent always works on the open canvas. Switching waits for any agent turn in progress to finish.
+Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md). PDF layout and limits: [docs/PDF_EXPORT.md](docs/PDF_EXPORT.md).
 
-## Persistence
+## Keyboard shortcuts
 
-Each canvas is stored separately in **IndexedDB** under `canvas:<id>`, with a small index of the tree, names, timestamps and the last-opened canvas (`canvasgpt-workspace`). On first load, an older single-canvas save is moved into **My Canvas** without losing anything. API keys and settings stay in `localStorage` and are never exported.
+| Shortcut | Action |
+| --- | --- |
+| `V` | Select tool |
+| `Space` (hold) | Pan |
+| Shift-drag on empty canvas | Pan |
+| Scroll | Pan |
+| Cmd/Ctrl-scroll | Zoom |
+| `T` / `C` / `N` / `D` / `P` | Add a Text, Code, Note, Diagram or Drawing block at the view centre |
+| `L` | Connect tool (or link two selected blocks) |
+| Click a block | Select it and start editing |
+| Shift-click | Add or remove a block from the selection |
+| Cmd/Ctrl+A | Select all |
+| Cmd/Ctrl+D | Duplicate the selection |
+| Delete or Backspace | Delete the selection (ignored while editing) |
+| Esc | Close inline AI, cancel Connect, or deselect |
+| Cmd/Ctrl+. | Collapse or expand the selected blocks |
+| Cmd/Ctrl+K | Inline AI when one block is selected; otherwise the canvas switcher |
+| Cmd/Ctrl+S | Export the canvas as `.canvasgpt.json` |
+| Shift+Cmd/Ctrl+S | Export the selection |
+| Drag the header bar | Move a block |
+| Double-click a resize handle | Fit the block's height to its content |
+| Double-click a collapsed title bar | Expand the block |
 
-### Retention
+## Privacy
 
-* Each canvas is deleted after **30 days without content edits** (`CANVAS_STATE_TTL_MS` in `client/src/lib/persistence.ts`).
-* When you open a canvas with **5 days or fewer** left (`CANVAS_EXPIRY_WARNING_MS`), a slim banner says *"This canvas will be deleted in N days. Download it to keep a copy."* with an inline **Download (.canvasgpt.json)** button. Dismissing it or exporting the canvas hides it for the rest of the browser session. Canvases inside the warning window also show a small `Nd` badge in the sidebar.
-* **What counts as activity:** only content changes (adding, editing, moving or deleting blocks and links, agent changes, imports). Opening a canvas, panning, zooming, selecting and exporting do **not** refresh `lastActive`. This was a deliberate choice: if opening counted, every visit would silently reset the clock and the warning would describe how recently you looked, not how long the data has been untouched. Because opening doesn't touch `lastActive`, the banner is always computed from the pre-open value. Any edit pushes expiry back to 30 days and the banner disappears.
-* **Deletion:** at startup, expired canvases are removed, except the canvas being opened, which is never deleted from under you (its banner says it has expired). A toast names whatever was removed, so nothing disappears silently. Empty folders are kept. See [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md#6-local-storage-layout-for-reference) for the storage layout.
+- xAI (Grok) and Anthropic keys, and the inline-AI provider choice, live only in this browser's `localStorage`. They are never written into `.canvasgpt.json`, PDFs, or git.
+- The map agent sends the key in an `X-API-Key` header to this app's `/api/agent/chat` proxy, which forwards the request to xAI and does not log the key. The proxy can also use a server-side `XAI_API_KEY` if one is configured. Do not put keys in the repository, in issue trackers, or in command history that will be pasted into chat.
 
-## Project Structure
+## Setup and development
 
+```bash
+git clone https://github.com/happycoder0011/CanvasGPT.git
+cd CanvasGPT
+npm install
+
+# Client on http://localhost:5173, API on http://localhost:3001
+npm run dev
 ```
-CanvasGPT/
-├── client/src/
-│   ├── components/
-│   │   ├── canvas/        # Infinite canvas with pan/zoom
-│   │   ├── blocks/        # Text, Code, Note, Diagram, Table, Drawing
-│   │   ├── inline-chat/   # Cmd+K AI chat popup
-│   │   ├── toolbar/       # Tools + AI settings
-│   │   └── inspector/     # Block properties panel
-│   ├── stores/            # Zustand stores (canvas, chat, settings)
-│   ├── hooks/             # useAI, useCanvasGestures, useKeyboard
-│   └── types/             # TypeScript type definitions
-├── functions/api/         # Cloudflare Pages Functions (AI proxy)
-└── server/                # Express server (local dev)
+
+The stack is React 19, TypeScript, Vite, Zustand, Tailwind, IndexedDB (`idb-keyval`), jsPDF and zod, deployed on Cloudflare Pages with Pages Functions (`wrangler.toml` sets `pages_build_output_dir = "dist"`).
+
+### Tests
+
+```bash
+# Unit tests (Vitest)
+npm test
+
+# Browser checks (Playwright). Start the client first; PDF checks need poppler-utils.
+npm run dev:client
+npm run e2e --workspace=client
 ```
 
-## Deploy
+### Deploy
 
 ```bash
 npm run build:client
-wrangler pages deploy dist --project-name canvasgpt
+npx wrangler pages deploy dist --project-name canvasgpt
 ```
+
+Or `npm run deploy`, which runs those two steps. Optional Pages secrets, set with `wrangler pages secret put` and never committed: `GEMINI_API_KEY` (shared inline-AI Gemini key) and `XAI_API_KEY` (server-side Grok key). Do not pass API tokens on the command line in a way that gets logged or pasted.
+
+## Known limits
+
+- In the PDF, KaTeX math is printed as TeX source, not as typeset formulas.
+- Dictation depends on the browser's Web Speech API and has not been fully tested across browsers. The mic button is hidden where the API is missing (for example Firefox). In Chrome, recognition is typically cloud-backed.
+- Offline rules cannot answer questions or run free-form commands, and they miss paraphrases with no word overlap. Very large maps (>250 nodes) are truncated when sent to the model; the agent can still search with `find_nodes`.
+
+## Coming soon
+
+- **Multi-provider models** for the map agent — OpenAI, Claude, Gemini, Groq, OpenRouter, Ollama, or a custom OpenAI-compatible endpoint, in addition to Grok.
+- **A dictation queue** — the input clears as soon as you press Enter, so you can keep stacking notes while earlier ones are processed, with visible status and retry.
+- **Multi-select with a marquee** — a rectangle lasso on empty canvas, and dragging a whole selection together.
+- **A key-gated input** — the bar stays disabled until a model key is saved, with a short path into Settings.
+- **Drag and performance improvements** — hover-to-drag (no need to grab the header first) and a smoother canvas when there are many notes.
 
 ## Feedback
 
