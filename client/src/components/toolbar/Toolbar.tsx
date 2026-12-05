@@ -21,7 +21,9 @@ import {
   Download,
   Upload,
   Settings,
+  Keyboard,
 } from 'lucide-react';
+import { cameraActions } from '@/lib/cameraController';
 import { useSettingsStore } from '@/stores/settings.store';
 import { beginImport, exportCanvas } from '@/lib/io/importExport';
 import { useUIStore } from '@/stores/ui.store';
@@ -118,7 +120,6 @@ function ImportButton() {
 export function Toolbar() {
   const activeTool = useCanvasStore((s) => s.activeTool);
   const setActiveTool = useCanvasStore((s) => s.setActiveTool);
-  const zoom = useCanvasStore((s) => s.zoom);
   const setViewport = useCanvasStore((s) => s.setViewport);
   const addBlockAtViewportCenter = useCanvasStore((s) => s.addBlockAtViewportCenter);
   const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
@@ -167,16 +168,16 @@ export function Toolbar() {
         <div className="w-px h-6 bg-canvas-border mx-1" />
 
         <button
-          onClick={() => zoom(1.15)}
+          onClick={cameraActions.zoomIn}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Zoom in"
+          title="Zoom in (⌘ +)"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
         <button
-          onClick={() => zoom(0.85)}
+          onClick={cameraActions.zoomOut}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Zoom out"
+          title="Zoom out (⌘ −)"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
@@ -220,6 +221,15 @@ export function Toolbar() {
           title="Reset view"
         >
           <RotateCcw className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => useUIStore.getState().setHelpOpen(true)}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          title="Keyboard & navigation help (?)"
+          aria-label="Keyboard help"
+          data-testid="help-button"
+        >
+          <Keyboard className="w-4 h-4" />
         </button>
       </div>
 

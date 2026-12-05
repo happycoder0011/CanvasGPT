@@ -10,14 +10,15 @@ A local-first infinite canvas for reading notes. Type or dictate a note, and the
 
 ### Canvas basics
 
-- **Infinite canvas** — Pan (scroll, hold Space, Shift-drag on empty canvas, or the hand tool) and zoom (Cmd/Ctrl-scroll or the toolbar).
+- **Infinite canvas** — One camera for mouse, trackpad and touch. The mouse wheel and pinch zoom toward the cursor (10%–400%). Trackpad scroll pans; Shift+wheel pans sideways. Drag empty canvas, hold Space, or use the middle button to pan. Arrow keys nudge the view (or the selection). Cmd/Ctrl+`+`/`−`/`0` zoom in, out, or back to 100%. Shift+1 fits everything; Shift+2 zooms to the selection. Full gesture table: [docs/NAVIGATION.md](docs/NAVIGATION.md). Performance notes: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Toolbar-only block creation** — Click a toolbar tool, or press `T`, `C`, `N`, `D` or `P`, to drop a block at the centre of the current view. Repeats are staggered so they don't stack. Clicks and drags on the canvas never create a block. Table has no shortcut; use the toolbar.
 - **Block types** — Text, Code, Notes, Diagrams (Mermaid), interactive Tables, and freehand Drawing (colour and stroke width).
 - **Markdown and math** — Bold, italic, code, lists and blockquotes render live. Inline `$E=mc^2$` and block `$$…$$` math use KaTeX.
-- **Click to edit** — A click on a text, note or code block opens the editor. Drag the header bar to move a block. Links follow the block.
+- **Click to edit** — A click selects a block. Double-click, or Enter on the selection, edits it; Esc leaves edit mode. Content stays inert until you are editing. Links follow the block.
+- **Drag** — The whole node shows a grab cursor. Press and move more than 4 px to select it and drag it freely in any direction (screen movement divided by zoom). Handles, +, × and the collapse chevron keep their own cursors and never start a drag.
 - **Links and typed edges** — Press `L` or click Connect, then click a source and a target. If two blocks are already selected, Connect links them immediately. Edges can carry a relation and a label (`contains`, `supports`, `contradicts`, `example-of`, `causes`, `leads-to`, and others), drawn in colour on the arrow. Click a link and press Delete to remove it.
 - **+ connector handle** — Each block has + handles on the right and bottom. Click + to pick a note kind or block type; the new block is created on that side, already linked, fanned out so it doesn't overlap. Drag from a handle onto another block to link them; dropping on empty canvas creates nothing.
-- **× delete** — A round × sits outside the top-right corner (on hover, and always when the block is selected). The Inspector, the Delete key and the agent all use the same delete action, which removes the block and its edges and is undoable.
+- **× delete** — A small × (18 px target, 10 px glyph) sits in the header corner, on hover and while the block is selected. It never starts a drag. The Inspector, the Delete key and the agent all use the same delete action, which removes the block and its edges and is undoable.
 - **Resize** — Eight handles on the edges and corners appear on hover and when the block is selected, and they stay clear of the + handles and the × badge. Dragging is zoom-aware and respects a minimum size. Shift keeps the aspect ratio, Alt resizes from the centre, and double-clicking a handle fits the height to the content. Growing a block pushes overlapping neighbours aside with a gap, and one undo restores everything. Size is saved with the canvas and included in export.
 - **Collapse** — A chevron in the bottom-right corner (on hover, and always when the block is selected or already collapsed) shrinks the block to a one-line title bar in the same place. The stored size, position and links are kept, and expanding restores the exact size. Shortcut: **Cmd/Ctrl+.** — double-click the collapsed title bar to expand it. Collapse is saved and included in export. Notes start open.
 - **Selection** — Shift-click adds or removes a block from the selection. Cmd/Ctrl+A selects all. Delete or Backspace removes the selection, but is ignored while a block is being edited.
@@ -88,23 +89,29 @@ Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE
 | Shortcut | Action |
 | --- | --- |
 | `V` | Select tool |
-| `Space` (hold) | Pan |
-| Shift-drag on empty canvas | Pan |
-| Scroll | Pan |
-| Cmd/Ctrl-scroll | Zoom |
+| `Space` (hold) or middle-drag | Pan, even over a node |
+| Drag empty canvas | Pan |
+| Shift-drag on empty canvas | Reserved for marquee select |
+| Mouse wheel or pinch | Zoom toward the cursor |
+| Trackpad scroll | Pan |
+| Shift+wheel | Pan horizontally |
+| Arrow keys | Pan, or nudge the selection; Shift is a larger step |
+| Cmd/Ctrl+`+` / `−` / `0` | Zoom in, out, or reset to 100% |
+| Shift+1 / Shift+2 | Fit all / zoom to the selection |
 | `T` / `C` / `N` / `D` / `P` | Add a Text, Code, Note, Diagram or Drawing block at the view centre |
 | `L` | Connect tool (or link two selected blocks) |
-| Click a block | Select it and start editing |
+| Click a block | Select it |
+| Double-click, or Enter | Edit the selected block |
 | Shift-click | Add or remove a block from the selection |
 | Cmd/Ctrl+A | Select all |
 | Cmd/Ctrl+D | Duplicate the selection |
 | Delete or Backspace | Delete the selection (ignored while editing) |
-| Esc | Close inline AI, cancel Connect, or deselect |
+| Esc | Leave edit mode, close inline AI, cancel Connect, or deselect |
 | Cmd/Ctrl+. | Collapse or expand the selected blocks |
 | Cmd/Ctrl+K | Inline AI when one block is selected; otherwise the canvas switcher |
 | Cmd/Ctrl+S | Export the canvas as `.canvasgpt.json` |
 | Shift+Cmd/Ctrl+S | Export the selection |
-| Drag the header bar | Move a block |
+| Drag a node (past 4 px) | Move it |
 | Double-click a resize handle | Fit the block's height to its content |
 | Double-click a collapsed title bar | Expand the block |
 
@@ -156,7 +163,6 @@ Or `npm run deploy`, which runs those two steps. Optional Pages secrets, set wit
 
 - **A dictation queue** — the input clears as soon as you press Enter, so you can keep stacking notes while earlier ones are processed, with visible status and retry.
 - **Multi-select with a marquee** — a rectangle lasso on empty canvas, and dragging a whole selection together.
-- **Drag and performance improvements** — hover-to-drag (no need to grab the header first) and a smoother canvas when there are many notes.
 
 ## Feedback
 

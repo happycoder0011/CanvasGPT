@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
-import { useCanvasGestures } from '@/hooks/useCanvasGestures';
+import { attachCamera, cameraActions } from '@/lib/cameraController';
+import { Maximize, Minus, Plus } from 'lucide-react';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
 import { BlockRenderer } from '@/components/blocks/BlockRenderer';
 import { InlineChatBubble } from '@/components/inline-chat/InlineChatBubble';
@@ -16,11 +17,36 @@ const VisibleBlocks = memo(function VisibleBlocks() {
   return <>{blockIds.map((id) => <BlockRenderer key={id} id={id} />)}</>;
 });
 
-const ZoomIndicator = memo(function ZoomIndicator() {
+/** Bottom-right camera controls: − · zoom % (click = 100%) · + · fit all. */
+const ZoomControls = memo(function ZoomControls() {
   const zoom = useCanvasStore((s) => s.viewport.zoom);
+  const btn = 'w-7 h-7 flex items-center justify-center rounded-md text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/40 transition-colors';
   return (
-    <div className="absolute bottom-4 right-4 px-3 py-1 bg-canvas-surface/80 backdrop-blur rounded-md text-canvas-muted text-xs font-mono">
-      {Math.round(zoom * 100)}%
+    <div
+      data-camera-ui="true"
+      data-testid="zoom-controls"
+      className="absolute bottom-4 right-4 flex items-center gap-0.5 px-1 py-1 bg-canvas-surface/90 backdrop-blur border border-canvas-border rounded-lg shadow-lg text-xs"
+    >
+      <button type="button" data-testid="zoom-out" className={btn} title="Zoom out (⌘ −)" aria-label="Zoom out" onClick={cameraActions.zoomOut}>
+        <Minus className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        data-testid="zoom-reset"
+        className="min-w-[3.25rem] h-7 px-1 rounded-md font-mono text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/40 transition-colors"
+        title="Reset to 100% (⌘ 0)"
+        aria-label="Reset zoom to 100%"
+        onClick={cameraActions.reset}
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" data-testid="zoom-in" className={btn} title="Zoom in (⌘ +)" aria-label="Zoom in" onClick={cameraActions.zoomIn}>
+        <Plus className="w-3.5 h-3.5" />
+      </button>
+      <div className="w-px h-4 bg-canvas-border mx-0.5" />
+      <button type="button" data-testid="zoom-fit" className={btn} title="Fit everything (Shift 1)" aria-label="Fit everything" onClick={cameraActions.fitAll}>
+        <Maximize className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 });
@@ -41,14 +67,15 @@ export function Canvas() {
   const worldRef = useRef<HTMLDivElement>(null);
   const patternRef = useRef<SVGPatternElement>(null);
 
-  const { onWheel, onPointerDown, onPointerMove, onPointerUp } = useCanvasGestures();
-
   // Pan/zoom is one CSS transform on the world layer, written straight to the DOM from the store:
   // moving the viewport never re-renders a block.
   useLayoutEffect(() => {
     const apply = (vp: { x: number; y: number; zoom: number }) => {
       const w = worldRef.current;
-      if (w) w.style.transform = `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})`;
+      if (w) {
+        w.style.transform = `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})`;
+        w.style.setProperty('--inv-zoom', String(1 / vp.zoom)); // lets chrome (the × badge) keep a steady screen size
+      }
       const p = patternRef.current;
       if (p) {
         const g = GRID * vp.zoom;
@@ -89,14 +116,11 @@ export function Canvas() {
     return () => { unsub(); unsubUI(); ro.disconnect(); };
   }, []);
 
-  // React registers wheel listeners as passive, so preventDefault (stop browser zoom/scroll) needs a native one.
+  // All camera input (wheel, pinch, pan, zoom shortcuts, arrows) is one controller: lib/cameraController.ts.
   useEffect(() => {
     const el = canvasRef.current;
-    if (!el) return;
-    const handler = (e: WheelEvent) => { useUIStore.getState().markInteraction(); onWheel(e); };
-    el.addEventListener('wheel', handler, { passive: false });
-    return () => el.removeEventListener('wheel', handler);
-  }, [onWheel]);
+    return el ? attachCamera(el) : undefined;
+  }, []);
 
   // Check if the click landed on the canvas background (not on a block)
   const isCanvasBackground = useCallback((e: React.MouseEvent) => {
@@ -104,7 +128,7 @@ export function Canvas() {
     // Walk up from target — if we hit a block before the canvas root, it's not background
     let el: HTMLElement | null = target;
     while (el && el !== canvasRef.current) {
-      if (el.dataset.canvasBlock === 'true' || el.dataset.connectionId) return false;
+      if (el.dataset.canvasBlock === 'true' || el.dataset.connectionId || el.dataset.cameraUi) return false;
       el = el.parentElement;
     }
     return true;
@@ -123,19 +147,15 @@ export function Canvas() {
     deselectAll();
   }, [activeTool, deselectAll, isCanvasBackground]);
 
-  const cursor =
-    activeTool === 'pan' ? 'grab'
-    : activeTool === 'connect' ? 'crosshair'
-    : 'default';
+  // Empty canvas is a hand: drag to pan.
+  const cursor = activeTool === 'connect' ? 'crosshair' : 'grab';
 
   return (
     <div
       ref={canvasRef}
       data-canvas-root="true"
       className="absolute inset-0 overflow-hidden bg-canvas-bg"
-      onPointerDown={(e) => { useUIStore.getState().markInteraction(); onPointerDown(e); }}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
+      onPointerDown={() => useUIStore.getState().markInteraction()}
       onClick={handleCanvasClick}
       style={{ cursor, touchAction: 'none' }}
     >
@@ -156,7 +176,7 @@ export function Canvas() {
       </div>
 
       <ChatBubbles />
-      <ZoomIndicator />
+      <ZoomControls />
     </div>
   );
 }

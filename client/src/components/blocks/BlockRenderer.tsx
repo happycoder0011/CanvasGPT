@@ -19,6 +19,7 @@ import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 import { collapseLabel, isCollapsed, visualSize } from '@/lib/collapse';
 import { beginBlockDrag, DRAG_THRESHOLD } from '@/lib/drag';
+import { beginPan } from '@/lib/cameraController';
 import { useTransientPosition } from '@/lib/transient';
 import { LOD_ZOOM } from '@/lib/culling';
 
@@ -91,7 +92,13 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
   const collapsed = isCollapsed(block);
   const label = collapseLabel(block);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [isEditing, setIsEditing] = useState(false);
+  const isEditing = useUIStore((s) => s.editingBlockId === id);
+  const setIsEditing = useCallback((v: boolean) => {
+    const ui = useUIStore.getState();
+    if (v) ui.setEditingBlock(id);
+    else if (ui.editingBlockId === id) ui.setEditingBlock(null);
+  }, [id]);
+  const lastClick = useRef<{ t: number; x: number; y: number } | null>(null);
   // Resize/+ handles only exist while the block is hovered, pressed or selected (a big saving at 1000 blocks).
   const [hot, setHot] = useState(false);
   const pressing = useRef(false);
@@ -107,13 +114,15 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
       if (!el || !rootRef.current?.contains(el) || !el.matches('input,textarea,select,[contenteditable="true"]')) return;
       if (document.activeElement !== el) el.focus();
     });
-  }, []);
+  }, [setIsEditing]);
 
-  // ── Pointer model ──
-  //  • title strip / border: drag immediately.
-  //  • body of a block that isn't being edited: press = maybe-drag. Past a few px it drags (and selects);
-  //    released without moving it is a click and enters edit mode.
-  //  • body of a block being edited: native text behaviour (caret, selection).
+  // ── Pointer model (one camera-style model; pan/zoom/space/middle-button live in lib/cameraController.ts) ──
+  //  • Press anywhere on the node except its controls (handles, +, ×, chevron stop the event themselves):
+  //    past ~4px it drags the node (delta ÷ zoom, so it tracks the pointer at any zoom) and selects it.
+  //  • Click without moving = select. A second click within 350 ms (or Enter) = edit mode, with a text cursor.
+  //  • Esc / clicking outside leaves edit mode. While editing, the body keeps normal text behaviour; the
+  //    title strip and border still move the node.
+  //  • Touch: a long-press (≈300 ms) starts the node drag; moving earlier pans the canvas instead.
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -130,7 +139,6 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
       e.stopPropagation(); // keep typing/selecting; don't pan the canvas
       return;
     }
-    if (target.closest('[data-block-header]') && target.closest(INTERACTIVE)) return;
 
     e.preventDefault();
     e.stopPropagation();
@@ -143,20 +151,69 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
       st.selectBlock(id, additive);
       st.bringToFront(id);
     };
-    if (!inContent) {
+    const onClick = (at: { x: number; y: number }) => {
       claim();
-      beginBlockDrag(id, e, {});
+      const prev = lastClick.current;
+      const now = Date.now();
+      lastClick.current = { t: now, x: at.x, y: at.y };
+      if (prev && now - prev.t < 350 && Math.hypot(at.x - prev.x, at.y - prev.y) < 8 && !isCollapsed(useCanvasStore.getState().blocks[id])) {
+        lastClick.current = null;
+        enterEdit(at);
+      }
+    };
+    const dragOpts = (threshold: number) => ({
+      threshold,
+      onStart: claim,
+      onEnd: (moved: boolean, at: { x: number; y: number }) => { if (!moved) onClick(at); },
+    });
+
+    if (e.pointerType === 'touch') {
+      // Long-press to drag; an earlier move scrolls the canvas instead.
+      const start = { x: e.clientX, y: e.clientY };
+      const pid = e.pointerId;
+      let state: 'wait' | 'drag' | 'pan' = 'wait';
+      const cleanup = () => {
+        clearTimeout(timer);
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', onUpTouch, true);
+        window.removeEventListener('pointercancel', onUpTouch, true);
+      };
+      const timer = window.setTimeout(() => {
+        if (state !== 'wait') return;
+        state = 'drag';
+        window.removeEventListener('pointermove', onMove, true);
+        claim();
+        navigator.vibrate?.(8);
+        beginBlockDrag(id, { clientX: start.x, clientY: start.y, pointerId: pid }, { threshold: 0, onEnd: () => cleanup() });
+      }, 300);
+      const onMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== pid || state !== 'wait') return;
+        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 8) return;
+        state = 'pan';
+        cleanup();
+        beginPan({ pointerId: pid, clientX: ev.clientX, clientY: ev.clientY }, 0);
+      };
+      const onUpTouch = (ev: PointerEvent) => {
+        if (ev.pointerId !== pid) return;
+        const wasWaiting = state === 'wait';
+        cleanup();
+        if (wasWaiting && ev.type === 'pointerup') onClick({ x: ev.clientX, y: ev.clientY });
+      };
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onUpTouch, true);
+      window.addEventListener('pointercancel', onUpTouch, true);
       return;
     }
-    beginBlockDrag(id, e, {
-      threshold: DRAG_THRESHOLD,
-      onStart: claim,
-      onEnd: (moved, at) => {
-        if (moved) return;
-        claim();
-        enterEdit(at);
-      },
-    });
+
+    if (!inContent) {
+      // Title strip / border: drag right away.
+      claim();
+      beginBlockDrag(id, e, {
+        onEnd: (moved, at) => { if (!moved) onClick(at); },
+      });
+      return;
+    }
+    beginBlockDrag(id, e, dragOpts(DRAG_THRESHOLD));
   }, [id, enterEdit]);
 
   // Exit edit when the block is deselected
@@ -170,10 +227,13 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
 
   const handleKeyDownCapture = useCallback((e: React.KeyboardEvent) => {
     if (e.key !== 'Escape') return;
+    const wasEditing = rootRef.current?.dataset.editing === 'true';
     setIsEditing(false);
     const a = document.activeElement as HTMLElement | null;
     if (a && rootRef.current?.contains(a)) a.blur();
-  }, []);
+    // Esc while editing only leaves edit mode; the next Esc deselects.
+    if (wasEditing) e.stopPropagation();
+  }, [setIsEditing]);
 
   const handleBlur = useCallback((e: React.FocusEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
@@ -270,8 +330,8 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
         data-block-header="true"
         className={cn(
           'flex items-center gap-1.5 px-2 py-1 cursor-grab select-none shrink-0 min-w-0',
-          !collapsed && 'border-b border-canvas-border/30',
-          collapsed && 'flex-1 pr-7',
+          !collapsed && 'border-b border-canvas-border/30 pr-8',
+          collapsed && 'flex-1 pr-[54px]',
         )}
         onDoubleClick={(e) => {
           if (!collapsed) return;
@@ -327,20 +387,22 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
       {handlesLive && <ResizeHandles block={block} selected={isSelected} />}
       <CollapseToggle block={block} selected={isSelected} />
 
-      {/* ── Delete badge: fully outside the top-right corner, clear of the NE resize handle ── */}
+      {/* ── Delete badge: a small chip tucked into the title strip's right end (clear of the corner
+           resize handle and the chevron). 18 px hit target, 10 px glyph, hover/selection only; it counter-scales
+           with the zoom (--inv-zoom, clamped) so it stays a usable size at 50 % and 200 %. ── */}
       <button
         type="button"
-        data-delete-block={block.id}
+        data-delete-block={id}
         title="Delete block"
         aria-label="Delete block"
         className={cn(
-          'absolute -top-8 -right-8 z-30 w-6 h-6 rounded-full flex items-center justify-center',
-          'bg-canvas-surface border border-red-400/70 text-red-300 shadow',
-          'hover:bg-red-500 hover:text-white transition-opacity touch-manipulation',
-          // Enlarge the hit area away from the block so it doesn't cover the NE handle
-          "after:content-[''] after:absolute after:-top-2 after:-right-2 after:-bottom-1 after:-left-1",
+          'absolute z-30 w-[18px] h-[18px] rounded-full flex items-center justify-center cursor-pointer',
+          'bg-canvas-surface/95 border border-canvas-border text-canvas-muted shadow-sm',
+          'hover:bg-red-500 hover:border-red-500 hover:text-white transition-[opacity,background-color,color] touch-manipulation',
+          collapsed ? 'top-[9px] right-[30px]' : 'top-[4px] right-[6px]',
           isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
         )}
+        style={{ transform: 'scale(clamp(0.8, var(--inv-zoom, 1), 2))', transformOrigin: 'top right' }}
         onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
         onPointerUp={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
@@ -348,10 +410,10 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
           e.preventDefault();
           e.stopPropagation();
           useUIStore.getState().closePicker();
-          useCanvasStore.getState().deleteBlock(block.id);
+          useCanvasStore.getState().deleteBlock(id);
         }}
       >
-        <X className="w-3.5 h-3.5" />
+        <X className="w-2.5 h-2.5" strokeWidth={2.5} />
       </button>
     </div>
   );

@@ -6,6 +6,7 @@ import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
 import { AgentInputBar } from '@/components/agent/AgentInputBar';
 import { ImportDialog } from '@/components/io/ImportDialog';
 import { PdfExportDialog } from '@/components/io/PdfExportDialog';
+import { ShortcutsHelp } from '@/components/help/ShortcutsHelp';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { RetentionBanner } from '@/components/canvas/RetentionBanner';
 import { QuickSwitcher } from '@/components/sidebar/QuickSwitcher';
@@ -78,6 +79,7 @@ export default function App() {
       <ApiKeyModal />
       <QuickSwitcher />
       <AgentInputBar />
+      <ShortcutsHelp />
       <ImportDialog />
       <PdfExportDialog />
     </div>

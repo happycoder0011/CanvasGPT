@@ -58,3 +58,8 @@ html[data-dragging] {
   cursor: grabbing !important;
   user-select: none !important;
 }
+
+/* The canvas owns scrolling and zoom: no rubber-banding, history-swipe or page scroll from trackpad pans. */
+html, body {
+  overscroll-behavior: none;
+}

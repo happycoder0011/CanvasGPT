@@ -90,7 +90,9 @@ await shot(page, '01-initial');
 {
   await page.evaluate(() => window.__canvasgpt.canvas.getState().setViewport({ x: 0, y: 0, zoom: 1 }));
   await page.waitForTimeout(150);
-  const first = page.locator('[data-block-id]').first();
+  // DOM order is no longer z-order, so pick the top-most block explicitly (the bottom ones sit under the input bar)
+  const firstId = await page.evaluate(() => Object.values(window.__canvasgpt.canvas.getState().blocks).sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)[0].id);
+  const first = page.locator(`[data-block-id="${firstId}"]`);
   await first.click({ position: { x: 40, y: 8 } });
   const n0 = await blockCount();
   await first.hover();
@@ -102,6 +104,9 @@ await shot(page, '01-initial');
   const created = Object.values(s.blocks).find((b) => b.meta.kind === 'idea');
   check('+ handle creates a linked block', (await blockCount()) === n0 + 1 && s.connections.some((c) => c.targetId === created?.id));
   await shot(page, '02-plus-handle');
+  // the new block can be placed below the fold (collision avoidance); bring it into view, clear of the input bar
+  await page.evaluate((p) => window.__canvasgpt.canvas.getState().setViewport({ x: 0, y: 300 - p.y, zoom: 1 }), created.position);
+  await page.waitForTimeout(150);
   const el = page.locator(`[data-block-id="${created.id}"]`);
   await el.hover();
   await el.locator('[aria-label="Delete block"]').click();

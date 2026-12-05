@@ -4,6 +4,7 @@ import type { Block, BlockType, BookState, CanvasViewport, Connection, NoteKind,
 import { generateId } from '@/lib/utils';
 import { staggerPosition, viewportCenter } from '@/lib/geometry';
 import { minSizeFor } from '@/lib/resize';
+import { clampZoom } from '@/lib/camera';
 import type { PersistedCanvasState } from '@/lib/persistence';
 import { layoutForest, placeChild, type HandleSide, type LayoutDirection } from '@/lib/layout';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
@@ -127,6 +128,7 @@ export const useCanvasStore = create<CanvasState>()(
     setViewport: (viewport) =>
       set((state) => {
         Object.assign(state.viewport, viewport);
+        state.viewport.zoom = clampZoom(state.viewport.zoom);
       }),
 
     pan: (dx, dy) =>
@@ -138,7 +140,7 @@ export const useCanvasStore = create<CanvasState>()(
     zoom: (factor, center) =>
       set((state) => {
         const oldZoom = state.viewport.zoom;
-        const newZoom = Math.min(Math.max(oldZoom * factor, 0.1), 5);
+        const newZoom = clampZoom(oldZoom * factor);
 
         if (center) {
           state.viewport.x = center.x - (center.x - state.viewport.x) * (newZoom / oldZoom);

@@ -28,6 +28,11 @@ interface UIState {
   lastUserInteraction: number;
   pendingImport: PendingImport | null;
   switcherOpen: boolean;
+  /** Block currently in edit mode (text cursor, content editable), if any. */
+  editingBlockId: string | null;
+  setEditingBlock: (id: string | null) => void;
+  helpOpen: boolean;
+  setHelpOpen: (open: boolean) => void;
   pdfDialogOpen: boolean;
   setPdfDialogOpen: (open: boolean) => void;
   /** Canvas ids whose retention banner was dismissed (or exported) this session. */
@@ -67,6 +72,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   lastUserInteraction: 0,
   pendingImport: null,
   switcherOpen: false,
+  editingBlockId: null,
+  setEditingBlock: (id) => { if (get().editingBlockId !== id) set({ editingBlockId: id }); },
+  helpOpen: false,
+  setHelpOpen: (open) => set({ helpOpen: open }),
   pdfDialogOpen: false,
   setPdfDialogOpen: (open) => set({ pdfDialogOpen: open }),
   retentionDismissed: loadDismissed(),
@@ -77,7 +86,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   setSwitcherOpen: (open) => set({ switcherOpen: open }),
   setPendingImport: (p) => set({ pendingImport: p }),
-  markInteraction: () => set({ lastUserInteraction: Date.now() }),
+  // Throttled: wheel/pointer streams call this at 60+ Hz and the agent only cares about seconds.
+  markInteraction: () => { const now = Date.now(); if (now - get().lastUserInteraction > 200) set({ lastUserInteraction: now }); },
 
   setLinkDrag: (v) => set({ linkDrag: v }),
   openPicker: (blockId, side) => set({ picker: { blockId, side } }),

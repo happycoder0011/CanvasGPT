@@ -25,7 +25,14 @@ describe('computeVisible', () => {
 
   it('keeps edges with a visible endpoint and edges that cross the view; drops unrelated ones', () => {
     const v = computeVisible(blocks, conns, { x: 0, y: 0, zoom: 1 }, view);
-    expect(v.edges.map((e) => e.id).sort()).toEqual(['ab', 'afar', 'span']);
+    // 'farleft' is kept too: culling is by the edge's bounding box, which is conservative for long diagonals
+    expect(v.edges.map((e) => e.id).sort()).toEqual(['ab', 'afar', 'farleft', 'span']);
+  });
+
+  it('drops edges whose bounding box misses the view entirely', () => {
+    const more = { ...blocks, far2: mk('far2', 30000, 20000), far3: mk('far3', 35000, 25000) };
+    const v = computeVisible(more, [...conns, { id: 'faraway', sourceId: 'far2', targetId: 'far3' }], { x: 0, y: 0, zoom: 1 }, view);
+    expect(v.edges.map((e) => e.id)).not.toContain('faraway');
   });
 
   it('follows pan and zoom', () => {
