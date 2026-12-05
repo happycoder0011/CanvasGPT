@@ -300,6 +300,86 @@ await page.waitForTimeout(500);
   check('stays hidden for the session', (await banner.count()) === 0);
 }
 
+// ── 8. Node resize: edges, corner, no extras, persists across reload ──
+{
+  await page.evaluate(async () => {
+    const w = window.__canvasgpt.workspace.getState();
+    w.setSidebarOpen(false);
+    await w.createCanvas(null, 'Resize Test');
+    const s = window.__canvasgpt.canvas.getState();
+    s.resetCanvas();
+    s.setViewport({ x: 0, y: 0, zoom: 1 });
+    const id = s.addBlock('text', { x: 120, y: 120 }, 'Resize me', { size: { width: 240, height: 160 } });
+    s.selectBlock(id);
+  });
+  await page.waitForTimeout(200);
+  const start = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const b = s.blocks[s.blockOrder[0]];
+    return { id: b.id, x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height, n: Object.keys(s.blocks).length, c: s.connections.length };
+  });
+  const block = page.locator(`[data-block-id="${start.id}"]`);
+  await block.hover();
+  const handleCount = await page.locator(`[data-block-id="${start.id}"] [data-resize]`).count();
+  check('eight resize handles are present', handleCount === 8, String(handleCount));
+  await shot(page, '08-resize-handles');
+
+  const drag = async (name, dx, dy) => {
+    const h = page.locator(`[data-block-id="${start.id}"] [data-resize="${name}"]`);
+    const box = await h.boundingBox();
+    if (!box) throw new Error(`no handle ${name}`);
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + dx, cy + dy, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+  };
+  const read = async () => page.evaluate((id) => {
+    const b = window.__canvasgpt.canvas.getState().blocks[id];
+    return { x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height };
+  }, start.id);
+
+  await drag('e', 80, 0);
+  const afterE = await read();
+  check('right-edge drag grows width and leaves x,y,height put',
+    afterE.w === start.w + 80 && afterE.x === start.x && afterE.y === start.y && afterE.h === start.h,
+    JSON.stringify(afterE));
+
+  await drag('w', -60, 0);
+  const afterW = await read();
+  check('left-edge drag moves x so the right edge stays put',
+    Math.abs((afterW.x + afterW.w) - (afterE.x + afterE.w)) < 1 && afterW.w === afterE.w + 60 && afterW.y === afterE.y && afterW.h === afterE.h,
+    JSON.stringify({ afterE, afterW }));
+
+  await drag('se', 40, 30);
+  const afterSE = await read();
+  check('SE corner drag changes width and height and leaves the origin put',
+    afterSE.w === afterW.w + 40 && afterSE.h === afterW.h + 30 && afterSE.x === afterW.x && afterSE.y === afterW.y,
+    JSON.stringify(afterSE));
+
+  const extras = await page.evaluate((id) => {
+    const s = window.__canvasgpt.canvas.getState();
+    return { n: Object.keys(s.blocks).length, c: s.connections.length, ids: s.blockOrder };
+  }, start.id);
+  check('resize created no extra blocks or connections', extras.n === start.n && extras.c === start.c, JSON.stringify(extras));
+
+  const saved = afterSE;
+  await page.evaluate(async () => { await window.__canvasgpt.workspace.getState().flush(); });
+  await page.reload();
+  await page.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await page.waitForTimeout(300);
+  const afterReload = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const b = Object.values(s.blocks)[0];
+    return b ? { x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height, n: Object.keys(s.blocks).length } : null;
+  });
+  check('resized size and position survive a reload',
+    afterReload && afterReload.n === 1 && afterReload.w === saved.w && afterReload.h === saved.h && afterReload.x === saved.x && afterReload.y === saved.y,
+    JSON.stringify(afterReload));
+}
+
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
