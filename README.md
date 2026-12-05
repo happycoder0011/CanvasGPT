@@ -33,7 +33,7 @@ The only input is the floating bar at the bottom centre. There is no chat panel.
 - **Distillation** — A long ramble becomes a short title (at most six words) and one to three tight bullets (at most 25 words in total). Filler is dropped. The effort goes into classification and links, not a transcript. Your full dictation is kept on the note; use **Show original** to see it. It is omitted from the PDF. Quotes are kept word for word. A ramble with several ideas can be split into linked notes; a restatement is merged into the existing note.
 - `Book: Atomic Habits by James Clear` sets the book root. `Chapter 3` or `Ch 3: …` moves the reading cursor. Title-case chapter names and `Chapter N: Short Title` are treated as chapters.
 - Commands start with `/` (or a verb such as *summarise*, *tidy*, *connect*). `? question` asks the agent; long answers become nodes.
-- **Dictation** — The mic button runs a session: pause, or say "next note", to commit each note. Interim text shows in the bar while you talk. The button is hidden in browsers without the Web Speech API (for example Firefox).
+- **Dictation** — The mic button runs a session: pause, or say "next note", to commit each note. Interim text shows in the bar while you talk. Chrome and Safari use native Web Speech. Brave and Firefox transcribe on this device for free (a one-time model download of about 90 MB, then cached). Optional cloud Whisper uses your own OpenAI or Groq key, never the map-agent key. The language setting is `en-IN`, `en-US`, or `hi-IN`.
 - **Key-gated input** — The bar stays locked until an AI key is set. The placeholder reads "Add an AI key to start", and an **Add key** button opens Settings. A **continue without AI** link enables the offline rules and shows an **Offline mode** badge. A rejected key shows "<Provider> key was rejected" with a **Fix key** prompt.
 - **Model setup** — **Add key** (or the gear in the toolbar) opens *Map agent*. Pick a provider, paste its key, and save. The bar unlocks right away. Keys are stored per provider in this browser's localStorage (`canvasgpt_keys`) and are sent with each request only; the server never stores them. Old `canvasgpt_xai_key` settings are migrated automatically. Never put a key in the repo or in chat.
 
@@ -149,7 +149,7 @@ Or `npm run deploy`, which runs those two steps. Optional Pages secrets, set wit
 ## Known limits
 
 - In the PDF, KaTeX math is printed as TeX source, not as typeset formulas.
-- Dictation depends on the browser's Web Speech API and has not been fully tested across browsers. The mic button is hidden where the API is missing (for example Firefox). In Chrome, recognition is typically cloud-backed.
+- Dictation in Chrome and Safari uses the browser's Web Speech API (typically cloud-backed in Chrome). Brave and Firefox use free on-device transcription after a one-time model download. It has not been fully tested across every browser.
 - Offline rules cannot answer questions or run free-form commands, and they miss paraphrases with no word overlap. Very large maps (>250 nodes) are truncated when sent to the model; the agent can still search with `find_nodes`.
 
 ## Coming soon
