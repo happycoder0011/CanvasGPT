@@ -1,9 +1,21 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
 import remarkGfm from 'remark-gfm';
-import rehypeKatex from 'rehype-katex';
-import 'katex/dist/katex.min.css';
+import type { PluggableList } from 'unified';
+
+// KaTeX (~580 KB) is only fetched when a note actually contains math ($…$, $$…$$, \(…\), \[…\]); until it
+// arrives the math is shown as plain text, then upgraded in place.
+const MATH_RE = /\$|\\\(|\\\[/;
+interface MathPlugins { remarkMath: PluggableList[number]; rehypeKatex: PluggableList[number] }
+let mathReady: MathPlugins | null = null;
+let mathPromise: Promise<MathPlugins> | null = null;
+function loadMath(): Promise<MathPlugins> {
+  mathPromise ??= Promise.all([import('remark-math'), import('rehype-katex'), import('katex/dist/katex.min.css')]).then(([m, k]) => {
+    mathReady = { remarkMath: m.default, rehypeKatex: k.default };
+    return mathReady;
+  });
+  return mathPromise;
+}
 
 interface MarkdownRendererProps {
   content: string;
@@ -11,10 +23,16 @@ interface MarkdownRendererProps {
 }
 
 export function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
+  const needsMath = MATH_RE.test(content);
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    if (needsMath && !mathReady) void loadMath().then(() => rerender((n) => n + 1));
+  }, [needsMath]);
+  const math = needsMath ? mathReady : null;
   const plugins = useMemo(() => ({
-    remarkPlugins: [remarkMath, remarkGfm],
-    rehypePlugins: [rehypeKatex],
-  }), []);
+    remarkPlugins: (math ? [math.remarkMath, remarkGfm] : [remarkGfm]) as PluggableList,
+    rehypePlugins: (math ? [math.rehypeKatex] : []) as PluggableList,
+  }), [math]);
 
   return (
     <div className={className}>

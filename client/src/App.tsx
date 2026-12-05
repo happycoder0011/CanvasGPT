@@ -5,7 +5,6 @@ import { Inspector } from '@/components/inspector/Inspector';
 import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
 import { AgentInputBar } from '@/components/agent/AgentInputBar';
 import { ImportDialog } from '@/components/io/ImportDialog';
-import { PdfExportDialog } from '@/components/io/PdfExportDialog';
 import { ShortcutsHelp } from '@/components/help/ShortcutsHelp';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { RetentionBanner } from '@/components/canvas/RetentionBanner';
@@ -17,6 +16,16 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useWorkspaceStore } from '@/stores/workspace.store';
 import { useUIStore } from '@/stores/ui.store';
+
+// The PDF exporter (jsPDF and friends, ~560 KB) is only fetched the first time the dialog opens.
+const PdfExportDialog = React.lazy(() => import('@/components/io/PdfExportDialog').then((m) => ({ default: m.PdfExportDialog })));
+function LazyPdfExportDialog() {
+  const open = useUIStore((s) => s.pdfDialogOpen);
+  const [everOpened, setEverOpened] = React.useState(false);
+  React.useEffect(() => { if (open) setEverOpened(true); }, [open]);
+  if (!open && !everOpened) return null;
+  return <React.Suspense fallback={null}><PdfExportDialog /></React.Suspense>;
+}
 
 // Seed example blocks only when nothing has been restored from IndexedDB.
 function useSeedBlocks(ready: boolean) {
@@ -81,7 +90,7 @@ export default function App() {
       <AgentInputBar />
       <ShortcutsHelp />
       <ImportDialog />
-      <PdfExportDialog />
+      <LazyPdfExportDialog />
     </div>
   );
 }
