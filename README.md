@@ -67,6 +67,18 @@ wrangler pages secret put GEMINI_API_KEY --project-name canvasgpt
 4. Select a block and press **Cmd+K** to open inline AI chat. AI returns structured actions (replace, append, insert, new_block) applied directly to your content.
 5. Shortcuts: `V` select, `Space` (hold) pan, `T` text, `C` code, `N` note, `D` diagram, `P` draw, `L` connect.
 
+## Reading-notes agent (input bar)
+
+The bar at the bottom centre is the only input. Type or dictate one note at a time and press Enter. The agent decides each note's kind (quote, idea, person, event, definition, example, question, reflection, takeaway), places it under the right chapter or concept, links it with typed edges, merges near-duplicates, and refreshes chapter and book summaries every few notes. Results appear on the canvas, with a short status line under the bar.
+
+* `Book: Atomic Habits by James Clear` sets the book root. `Chapter 3` or `Ch 3: …` moves the reading cursor.
+* Commands start with `/` (or a verb such as *summarise*, *tidy*, *connect*), and `? question` asks the agent. Long answers become nodes.
+* The 🎤 button dictates in session mode: pause or say "next note" to commit each note.
+* **Grok setup:** open Settings (key button, top right) → *Map agent · xAI Grok*, paste your `xai-…` key and optionally change the model (default `grok-4.7`). The key stays in this browser's localStorage. Requests go through `/api/agent/chat` (Express in dev, a Pages Function in production), which can also use the `XAI_API_KEY` env var. Without a key, offline rules handle classify, place, merge, tidy and summarise.
+* Toolbar Undo (Cmd+Shift+Z) reverts a whole agent turn.
+
+Design, research and limits: [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTURE.md).
+
 ## Persistence
 
 Canvas blocks, links, the viewport, and the current selection are saved in **IndexedDB** (via `idb-keyval`) and restored the next time you open the app. The API key and provider still use `localStorage`.

@@ -3,11 +3,12 @@ import { Canvas } from '@/components/canvas/Canvas';
 import { Toolbar } from '@/components/toolbar/Toolbar';
 import { Inspector } from '@/components/inspector/Inspector';
 import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
+import { AgentInputBar } from '@/components/agent/AgentInputBar';
 import { useKeyboard } from '@/hooks/useKeyboard';
 import { useCanvasPersistence } from '@/hooks/useCanvasPersistence';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
-import { Sparkles, Key, MessageSquare, X, Send, ExternalLink } from 'lucide-react';
+import { Sparkles, Key, MessageSquare, X, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Seed example blocks only when nothing has been restored from IndexedDB.
@@ -142,23 +143,6 @@ function FeedbackButton() {
   );
 }
 
-function Footer() {
-  return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 text-[10px] text-canvas-muted/40">
-      <span>Built by</span>
-      <a
-        href="https://sheetal.me"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-0.5 text-canvas-muted/60 hover:text-canvas-accent transition-colors underline underline-offset-2"
-      >
-        Sheetal
-        <ExternalLink className="w-2.5 h-2.5" />
-      </a>
-    </div>
-  );
-}
-
 export default function App() {
   const ready = useCanvasPersistence();
   useKeyboard();
@@ -180,7 +164,7 @@ export default function App() {
       <Inspector />
       <ApiKeyModal />
       <FeedbackButton />
-      <Footer />
+      <AgentInputBar />
     </div>
   );
 }

@@ -52,8 +52,8 @@ export function Canvas() {
     <div
       ref={canvasRef}
       className="absolute inset-0 overflow-hidden bg-canvas-bg"
-      onWheel={onWheel}
-      onPointerDown={onPointerDown}
+      onWheel={(e) => { useUIStore.getState().markInteraction(); onWheel(e); }}
+      onPointerDown={(e) => { useUIStore.getState().markInteraction(); onPointerDown(e); }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onClick={handleCanvasClick}

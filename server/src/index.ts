@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import aiRoutes from './routes/ai.routes.js';
+import agentRoutes from './routes/agent.routes.js';
 
 dotenv.config();
 
@@ -13,6 +14,7 @@ app.use(express.json({ limit: '10mb' }));
 
 // Routes
 app.use('/api/ai', aiRoutes);
+app.use('/api/agent', agentRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {

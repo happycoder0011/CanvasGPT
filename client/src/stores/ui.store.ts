@@ -6,6 +6,7 @@ export interface Toast {
   id: number;
   text: string;
   tone: 'info' | 'success' | 'error';
+  action?: { label: string; run: () => void };
 }
 
 interface UIState {
@@ -17,11 +18,14 @@ interface UIState {
   /** blockId → expiry timestamp for the "just added" pulse. */
   highlights: Record<string, number>;
   agentBusy: boolean;
+  /** Last time the user touched the canvas directly (ms); the agent avoids panning shortly after. */
+  lastUserInteraction: number;
+  markInteraction: () => void;
 
   setLinkDrag: (v: UIState['linkDrag']) => void;
   openPicker: (blockId: string, side: HandleSide) => void;
   closePicker: () => void;
-  toast: (text: string, tone?: Toast['tone'], ms?: number) => void;
+  toast: (text: string, tone?: Toast['tone'], ms?: number, action?: Toast['action']) => void;
   dismissToast: (id: number) => void;
   highlight: (ids: string[], ms?: number) => void;
   setAgentBusy: (busy: boolean) => void;
@@ -35,15 +39,17 @@ export const useUIStore = create<UIState>((set, get) => ({
   toasts: [],
   highlights: {},
   agentBusy: false,
+  lastUserInteraction: 0,
+  markInteraction: () => set({ lastUserInteraction: Date.now() }),
 
   setLinkDrag: (v) => set({ linkDrag: v }),
   openPicker: (blockId, side) => set({ picker: { blockId, side } }),
   closePicker: () => set({ picker: null }),
 
-  toast: (text, tone = 'info', ms = 3500) => {
+  toast: (text, tone = 'info', ms = 3500, action) => {
     const id = toastSeq++;
     // Keep only the latest few lines; this is a status line, not a log.
-    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone }] }));
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, tone, action }] }));
     if (typeof window !== 'undefined') window.setTimeout(() => get().dismissToast(id), ms);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

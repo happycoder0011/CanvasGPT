@@ -78,6 +78,11 @@ export interface BookState {
   rootId: string | null;
   currentChapterId: string | null;
   notesSinceSynthesis: number;
+  /** Book metadata, set from a "Book: Title by Author" note or the agent. */
+  title?: string;
+  author?: string;
+  /** Epoch ms of the last summary refresh. */
+  lastSynthesisAt?: number;
 }
 
 // ============================================
