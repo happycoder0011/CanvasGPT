@@ -5,6 +5,7 @@ import { Inspector } from '@/components/inspector/Inspector';
 import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
 import { AgentInputBar } from '@/components/agent/AgentInputBar';
 import { ImportDialog } from '@/components/io/ImportDialog';
+import { PdfExportDialog } from '@/components/io/PdfExportDialog';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { RetentionBanner } from '@/components/canvas/RetentionBanner';
 import { QuickSwitcher } from '@/components/sidebar/QuickSwitcher';
@@ -78,6 +79,7 @@ export default function App() {
       <QuickSwitcher />
       <AgentInputBar />
       <ImportDialog />
+      <PdfExportDialog />
     </div>
   );
 }

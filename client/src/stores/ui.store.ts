@@ -28,6 +28,8 @@ interface UIState {
   lastUserInteraction: number;
   pendingImport: PendingImport | null;
   switcherOpen: boolean;
+  pdfDialogOpen: boolean;
+  setPdfDialogOpen: (open: boolean) => void;
   /** Canvas ids whose retention banner was dismissed (or exported) this session. */
   retentionDismissed: Record<string, true>;
   dismissRetention: (canvasId: string) => void;
@@ -65,6 +67,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   lastUserInteraction: 0,
   pendingImport: null,
   switcherOpen: false,
+  pdfDialogOpen: false,
+  setPdfDialogOpen: (open) => set({ pdfDialogOpen: open }),
   retentionDismissed: loadDismissed(),
   dismissRetention: (id) => {
     const next = { ...get().retentionDismissed, [id]: true as const };

@@ -76,9 +76,15 @@ function ExportMenu() {
   );
 }
 
-/** Slot for later export kinds (PDF, folder, workspace). */
-function ExportMenuExtras(_: { close: () => void }) {
-  return null;
+/** Extra export kinds. Folder and workspace exports live in the sidebar. */
+function ExportMenuExtras({ close }: { close: () => void }) {
+  const item = 'w-full text-left px-3 py-1.5 text-xs rounded-lg hover:bg-canvas-border/30 text-canvas-text';
+  return (
+    <>
+      <div className="my-1 h-px bg-canvas-border/60" />
+      <button role="menuitem" className={item} onClick={() => { useUIStore.getState().setPdfDialogOpen(true); close(); }}>A4 PDF…</button>
+    </>
+  );
 }
 
 function ImportButton() {

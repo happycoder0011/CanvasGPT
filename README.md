@@ -85,6 +85,10 @@ Design, research and limits: [docs/AGENT_ARCHITECTURE.md](docs/AGENT_ARCHITECTUR
 * **Import:** use the toolbar ⬆ button, or drop a `.canvasgpt.json` file on the canvas, then choose **Replace** (restores the file exactly, including view and agent state) or **Merge** (adds it beside your content with new ids). Invalid files are rejected with a toast and your canvas is left as it was.
 * Format, validation and migrations: [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md).
 
+## PDF export
+
+**Export → A4 PDF…** turns the whole canvas (or the current selection) into a printable reading-notes document: A4 portrait or landscape, optional cover page (title, author, date and the *Book summary* note), running headers and `N / M` page numbers. Notes are re-laid out in reading order (book → chapter or cluster → notes) in one to three columns; groups stay together when they fit, and long notes split across columns with a "(continued)" marker. Links between notes on the same page are drawn as arrows; links that cross pages become "see p.N" references. Text is real, selectable PDF text. See [docs/PDF_EXPORT.md](docs/PDF_EXPORT.md) for the library choice, the layout algorithm and the limits.
+
 ## Canvases and folders
 
 Your work is a local workspace of canvases organised in nestable folders. The **sidebar** is collapsed to one icon at the top left by default, with the open canvas's name shown faintly next to it. Open it to:
