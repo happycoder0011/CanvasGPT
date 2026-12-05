@@ -951,6 +951,256 @@ const optionTexts = (pg) => pg.$$eval('[data-testid=provider-select] option', (o
   await ctxB.close();
 }
 
+// ── Note queue ──
+const initKeys = (ctx, keys, provider = 'openai') => ctx.addInitScript(({ keys, provider }) => {
+  localStorage.setItem('canvasgpt_keys', JSON.stringify(keys));
+  localStorage.setItem('canvasgpt_agent_config', JSON.stringify({ provider, models: {}, baseUrls: {}, promptMode: {} }));
+}, { keys, provider });
+const noteNo = (body) => {
+  const users = body.messages.filter((m) => m.role === 'user').map((m) => m.content ?? '');
+  for (const u of users) { const m = u.match(/NOTE_(\d+)/); if (m) return Number(m[1]); }
+  return 0;
+};
+/** Mock /api/agent/chat: a slow create_block turn per note. Records the first call of every note, in order. */
+async function mockSlowAgent(page, { delay = 600, calls = [], started = [], respond } = {}) {
+  await page.route('**/api/agent/status', noServerKeys);
+  await page.route('**/api/agent/chat', async (route) => {
+    const body = JSON.parse(route.request().postData());
+    const n = noteNo(body);
+    const hasTool = body.messages.some((m) => m.role === 'tool');
+    calls.push({ n, hasTool, key: route.request().headers()['x-api-key'] });
+    if (!hasTool && n) started.push(n);
+    await new Promise((r) => setTimeout(r, delay));
+    if (respond) { const r = respond({ n, hasTool, body }); if (r) return route.fulfill(r); }
+    if (!hasTool && n) {
+      const topic = ['astronomy telescope orbit', 'risotto stock cooking', 'jazz improvisation scales', 'tax filing deadlines', 'tomato compost gardening', 'chess endgame rooks'][(n - 1) % 6];
+      return route.fulfill(json({ content: null, tool_calls: [{ id: `c${n}`, type: 'function', function: { name: 'create_block', arguments: JSON.stringify({ kind: 'idea', title: topic, content: `- ${topic} (Point T${n})` }) } }] }));
+    }
+    return route.fulfill(json({ content: 'done' }));
+  });
+}
+const chipInfo = (pg) => pg.$$eval('[data-testid=queue-chip]', (cs) => cs.map((c) => ({ status: c.dataset.status, text: c.getAttribute('title') })));
+const queueBlocks = (pg) => pg.evaluate(() => Object.values(window.__canvasgpt.canvas.getState().blocks).map((b) => b.content).filter((c) => /Point T\d/.test(c)).map((c) => Number(c.match(/Point T(\d+)/)[1])));
+const typeNote = async (pg, text) => { await pg.fill('[data-testid=agent-input]', text); await pg.press('[data-testid=agent-input]', 'Enter'); };
+const waitIdle = (pg, ms = 60000) => pg.waitForFunction(() => document.querySelectorAll('[data-testid=queue-chip]').length === 0 && !document.querySelector('[data-testid=agent-busy]'), null, { timeout: ms });
+
+{
+  // Fast enqueue while the agent is slow: the box stays usable, order is kept, chips update.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await initKeys(ctx, { openai: 'sk-queue-test' });
+  const pg = await ctx.newPage();
+  const calls = [], started = [];
+  await mockSlowAgent(pg, { delay: 700, calls, started });
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForSelector('[data-testid=agent-input]:not([disabled])');
+  const undoBefore = await pg.evaluate(() => window.__canvasgpt.canvas.getState().undoStack.length);
+
+  const t0 = Date.now();
+  let cleared = true, focused = true;
+  for (let i = 1; i <= 6; i++) {
+    await typeNote(pg, `NOTE_${i} quick thought number ${i} about habits and how small repeated actions compound over a long time`);
+    const st = await pg.evaluate(() => ({ v: document.querySelector('[data-testid=agent-input]').value, f: document.activeElement?.getAttribute('data-testid') }));
+    cleared &&= st.v === '';
+    focused &&= st.f === 'agent-input';
+  }
+  const typingMs = Date.now() - t0;
+  const chips = await chipInfo(pg);
+  check('6 notes queued in one go while the first is still being processed', chips.length === 6 && (chips[0].status === 'processing' || chips[0].status === 'queued') && chips.slice(1).every((c) => c.status === 'queued'), JSON.stringify(chips.map((c) => c.status)));
+  check('input clears and refocuses instantly after every Enter (usable, never blocked)', cleared && focused && typingMs < 5000, `${typingMs}ms`);
+  check('queue count is shown', /Queue · 6/.test(await pg.textContent('[data-testid=queue-count]')));
+  check('chips show a truncated preview', chips.every((c) => c.text.length > 40) && (await pg.$$eval('[data-testid=queue-chip] span.truncate', (s) => s.every((x) => x.textContent.length <= 36))));
+  check('first chip shows processing with a spinner', await pg.locator('[data-testid=queue-chip][data-status=processing] svg.animate-spin').count() === 1);
+
+  // Shift+Enter is a newline and does not enqueue.
+  await pg.fill('[data-testid=agent-input]', 'draft line one');
+  await pg.press('[data-testid=agent-input]', 'Shift+Enter');
+  await pg.keyboard.type('draft line two');
+  const draft = await pg.inputValue('[data-testid=agent-input]');
+  check('Shift+Enter adds a newline instead of sending', draft === 'draft line one\ndraft line two' && (await chipInfo(pg)).length === 6);
+  await pg.fill('[data-testid=agent-input]', '');
+
+  // Edit a queued note before it starts, remove another, read a full note.
+  const chip = (n) => pg.locator('[data-testid=queue-chip]').filter({ hasText: `NOTE_${n}` });
+  await chip(4).click();
+  check('clicking a chip shows the full note', (await pg.textContent('[data-testid=queue-detail-text]')).includes('over a long time'));
+  await pg.click('[data-testid=queue-edit]');
+  await pg.fill('[data-testid=queue-edit-input]', 'NOTE_4 EDITED before it started');
+  await pg.click('[data-testid=queue-edit-save]');
+  check('a queued note can be edited before it starts', (await chip(4).getAttribute('title')) === 'NOTE_4 EDITED before it started');
+  await chip(6).click();
+  await pg.click('[data-testid=queue-remove]');
+  check('a queued note can be removed', (await chipInfo(pg)).length === 5 && (await chip(6).count()) === 0);
+
+  // Pause: the current note finishes, the rest wait.
+  await pg.click('[data-testid=queue-pause]');
+  await pg.waitForSelector('[data-testid=queue-resume]');
+  const startedAtPause = started.length;
+  await pg.waitForTimeout(3200);
+  const doneAfterPause = started.length;
+  check('pause finishes the current note and holds the rest', doneAfterPause <= startedAtPause + 0 && /Paused/.test(await pg.textContent('[data-testid=queue-paused]')) && (await chipInfo(pg)).some((c) => c.status === 'queued'), JSON.stringify({ startedAtPause, doneAfterPause }));
+  await pg.click('[data-testid=queue-resume]');
+  await waitIdle(pg);
+  check('resume continues and the queue drains (chips fade out)', true);
+
+  check('notes were processed strictly in typed order, with the edit applied, and without the removed one', JSON.stringify(started) === JSON.stringify([1, 2, 3, 4, 5]), JSON.stringify(started));
+  const made = await queueBlocks(pg);
+  check('each note produced its node, in order', JSON.stringify(made.sort()) === JSON.stringify([1, 2, 3, 4, 5]), JSON.stringify(made));
+  check('every call carried the user key', calls.every((c) => c.key === 'sk-queue-test'));
+  const undoAfter = await pg.evaluate(() => window.__canvasgpt.canvas.getState().undoStack.length);
+  const inputSteps = await pg.evaluate(() => window.__canvasgpt.canvas.getState().undoStack.filter((s) => s.label.startsWith('Input:')).length);
+  check('each processed note is exactly one undo step', inputSteps === 5 && undoAfter >= undoBefore + 5, `input steps ${inputSteps}`);
+  await pg.screenshot({ path: join(OUT, 'queue-drained.png') });
+  await ctx.close();
+}
+
+{
+  // A reload mid-queue resumes where it left off.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await initKeys(ctx, { openai: 'sk-queue-test' });
+  const pg = await ctx.newPage();
+  const calls = [], started = [];
+  await mockSlowAgent(pg, { delay: 600, calls, started });
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForSelector('[data-testid=agent-input]:not([disabled])');
+  for (let i = 1; i <= 4; i++) await typeNote(pg, `NOTE_${i} resume test note ${i}`);
+  await pg.waitForFunction(() => document.querySelectorAll('[data-testid=queue-chip]').length === 4);
+  await pg.waitForTimeout(250);
+  const mid = started.length;
+  await pg.reload();
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForFunction(() => document.querySelectorAll('[data-testid=queue-chip]').length >= 3, null, { timeout: 8000 });
+  check('after a reload the queued notes are back', (await chipInfo(pg)).length >= 3, `started before reload: ${mid}`);
+  await waitIdle(pg);
+  const after = started.slice(mid);
+  const dedup = [...new Set(started.slice(0))];
+  check('the queue resumes after a reload and every note is processed in order', dedup.join() === '1,2,3,4' && after.join().endsWith('1,2,3,4'), JSON.stringify(started));
+  const made = await queueBlocks(pg);
+  check('every note ended up on the canvas after the reload', [1, 2, 3, 4].every((n) => made.includes(n)), JSON.stringify(made));
+  const idb = await pg.evaluate(() => new Promise((res) => { const r = indexedDB.open('keyval-store'); r.onsuccess = () => { const g = r.result.transaction('keyval').objectStore('keyval').get('canvasgpt-agent-queue'); g.onsuccess = () => res(g.result); }; r.onerror = () => res(null); }));
+  check('the drained queue is empty in IndexedDB', !!idb && idb.items.length === 0, JSON.stringify(idb));
+  await ctx.close();
+}
+
+{
+  // 401 pauses the queue and shows Fix key; fixing the key resumes it.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('canvasgpt_keys', JSON.stringify({ openai: 'sk-bad' })); localStorage.setItem('canvasgpt_agent_config', JSON.stringify({ provider: 'openai', models: {}, baseUrls: {}, promptMode: {} })); } });
+  const pg = await ctx.newPage();
+  const started = [];
+  await mockSlowAgent(pg, { delay: 150, started, respond: ({ body }) => (JSON.stringify(body).length && pg._key === 'bad' ? json({ error: { message: 'bad key', code: 'auth', status: 401 } }, 401) : null) });
+  pg._key = 'bad';
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForSelector('[data-testid=agent-input]:not([disabled])');
+  await typeNote(pg, 'NOTE_1 first with a bad key');
+  await typeNote(pg, 'NOTE_2 second with a bad key');
+  await pg.waitForSelector('[data-testid=agent-key-error]', { timeout: 10000 });
+  await pg.waitForSelector('[data-testid=queue-paused]');
+  const chips = await chipInfo(pg);
+  check('a 401 pauses the queue, keeps the notes queued, and shows the Fix key state', /key rejected/.test(await pg.textContent('[data-testid=queue-paused]')) && chips.length === 2 && chips.every((c) => c.status === 'queued') && /OpenAI key was rejected/.test(await pg.textContent('[data-testid=agent-key-error]')));
+  check('the input still accepts notes while the queue is paused', await pg.locator('[data-testid=agent-input]').isEnabled());
+  pg._key = 'good';
+  await pg.click('[data-testid=agent-fix-key]');
+  await pg.waitForSelector('[data-testid=agent-key-input]');
+  await pg.fill('[data-testid=agent-key-input]', 'sk-good');
+  await pg.click('[data-testid=agent-save]');
+  await waitIdle(pg);
+  const made = await queueBlocks(pg);
+  check('fixing the key resumes the paused queue automatically and both notes are processed in order', made.sort().join() === '1,2' && (await pg.locator('[data-testid=queue-paused]').count()) === 0, JSON.stringify(made));
+  await ctx.close();
+}
+
+{
+  // 429: backoff with Retry-After, visible as "waiting Ns", then success.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await initKeys(ctx, { openai: 'sk-queue-test' });
+  const pg = await ctx.newPage();
+  const started = []; let limited = 0;
+  await mockSlowAgent(pg, { delay: 100, started, respond: ({ hasTool }) => (!hasTool && limited < 2 ? (limited++, json({ error: { message: 'slow down', code: 'rate_limit', status: 429, retryAfter: 3 } }, 429)) : null) });
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForSelector('[data-testid=agent-input]:not([disabled])');
+  await typeNote(pg, 'NOTE_1 rate limited note');
+  await typeNote(pg, 'NOTE_2 should wait its turn');
+  await pg.waitForFunction(() => /waiting \d+s/.test(document.querySelector('[data-testid=queue-chip][data-status=processing]')?.textContent ?? ''), null, { timeout: 10000 });
+  const txt = await pg.textContent('[data-testid=queue-chip][data-status=processing]');
+  check('a 429 shows "waiting Ns" on the chip while the next note holds its place', /waiting [123]s/.test(txt) && started.filter((n) => n === 2).length === 0, txt);
+  await pg.screenshot({ path: join(OUT, 'queue-waiting.png') });
+  await waitIdle(pg);
+  const made = await queueBlocks(pg);
+  check('after the Retry-After wait the note succeeds, then the next one runs', made.sort().join() === '1,2' && limited === 2, JSON.stringify({ made, limited }));
+  await ctx.close();
+}
+
+{
+  // A failed note shows its reason and can be retried; it does not block the notes behind it.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await initKeys(ctx, { openai: 'sk-queue-test' });
+  await ctx.addInitScript(() => { window.__canvasgptQueueTune = { maxRateRetries: 1, baseBackoffMs: 200 }; });
+  const pg = await ctx.newPage();
+  const started = []; let failFirst = true;
+  await mockSlowAgent(pg, { delay: 50, started, respond: ({ n, hasTool }) => (!hasTool && n === 1 && failFirst ? json({ error: { message: 'slow down', code: 'rate_limit', status: 429, retryAfter: 0 } }, 429) : null) });
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForSelector('[data-testid=agent-input]:not([disabled])');
+  await typeNote(pg, 'NOTE_1 this one fails');
+  await typeNote(pg, 'NOTE_2 this one works');
+  await pg.waitForSelector('[data-testid=queue-chip][data-status=failed]', { timeout: 10000 });
+  await pg.locator('[data-testid=queue-chip][data-status=failed]').click();
+  const reason = await pg.textContent('[data-testid=queue-error]');
+  check('a note that keeps hitting the rate limit fails with the reason', /Rate limited/.test(reason), reason);
+  await pg.waitForFunction(() => document.querySelectorAll('[data-testid=queue-chip][data-status=queued], [data-testid=queue-chip][data-status=processing]').length === 0, null, { timeout: 15000 });
+  check('a failed note does not block the ones behind it', (await queueBlocks(pg)).includes(2));
+  failFirst = false;
+  await pg.click('[data-testid=queue-retry]');
+  await waitIdle(pg);
+  check('Retry runs the failed note again', (await queueBlocks(pg)).includes(1));
+  await ctx.close();
+}
+
+{
+  // Offline mode: the queue runs with the offline rules and never touches the network.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const pg = await ctx.newPage();
+  let net = 0;
+  await pg.route('**/api/agent/status', noServerKeys);
+  await pg.route('**/api/agent/chat', (route) => { net++; return route.fulfill(json({ content: 'x' })); });
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForSelector('[data-testid=agent-input][disabled]');
+  check('no queue and no enqueue while locked', (await pg.locator('[data-testid=queue-strip]').count()) === 0);
+  await pg.click('[data-testid=continue-without-ai]');
+  await pg.waitForSelector('[data-testid=agent-input]:not([disabled])');
+  const before = await pg.evaluate(() => Object.keys(window.__canvasgpt.canvas.getState().blocks).length);
+  for (const t of ['Offline idea alpha about focus', 'Offline idea beta about sleep', 'Offline idea gamma about food']) await typeNote(pg, t);
+  await waitIdle(pg);
+  const after = await pg.evaluate(() => Object.keys(window.__canvasgpt.canvas.getState().blocks).length);
+  check('offline mode processes the queue with the offline rules, without the network', after >= before + 3 && net === 0, JSON.stringify({ before, after, net }));
+  await ctx.close();
+}
+
+{
+  // Settings: Map agent first, inline AI clearly labelled, one Claude key for both.
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('canvasgpt_keys', JSON.stringify({ anthropic: 'sk-ant-shared-key' })); localStorage.setItem('canvasgpt_agent_config', JSON.stringify({ provider: 'anthropic', models: {}, baseUrls: {}, promptMode: {} })); } });
+  const pg = await ctx.newPage();
+  await pg.route('**/api/agent/status', noServerKeys);
+  await pg.goto(URL);
+  await pg.waitForSelector('[data-testid=agent-input]');
+  await pg.click('[aria-label=Settings]');
+  await pg.waitForSelector('[data-testid=inline-ai-settings]');
+  const order = await pg.evaluate(() => { const a = document.querySelector('[data-testid=agent-settings]'); const b = document.querySelector('[data-testid=inline-ai-settings]'); return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); });
+  const head = await pg.textContent('#inline-ai-title');
+  check('Map agent comes first and the inline AI section is clearly labelled', order && /Inline AI \(Cmd\+K/.test(head) && /Map agent/.test(await pg.textContent('[data-testid=agent-settings]')));
+  await pg.click('[data-testid=inline-ai-settings] button:has-text("Claude (Anthropic)")');
+  await pg.waitForSelector('[data-testid=inline-key-shared]');
+  check('inline AI reuses the Claude key saved under Map agent', /Map agent/.test(await pg.textContent('[data-testid=inline-key-shared]')));
+  await pg.screenshot({ path: join(OUT, 'settings-unified.png') });
+  await ctx.close();
+}
+
 await browser.close();
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.ok);

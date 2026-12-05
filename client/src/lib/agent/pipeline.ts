@@ -22,6 +22,8 @@ export interface ProcessDeps {
   screen?: { width: number; height: number };
   /** Use the offline rules engine when the LLM call fails (network, 429…). Auth errors (401/403) are never swallowed. */
   fallbackOnError?: boolean;
+  /** Errors that must reach the caller even with fallbackOnError (the note queue waits out 429/503 instead of degrading to offline rules). */
+  rethrowOn?: (e: unknown) => boolean;
   synthesisEvery?: number;
   onStep?: (e: AgentStepEvent) => void;
 }
@@ -111,7 +113,7 @@ async function runWithFallback(deps: ProcessDeps, system: string, user: string, 
   try {
     return { run: await runAgent({ llm: deps.llm, system, user, store, screen: deps.screen, rawInput, onStep: deps.onStep }) };
   } catch (e) {
-    if (isProviderAuthError(e) || !deps.fallbackOnError) throw e;
+    if (isProviderAuthError(e) || deps.rethrowOn?.(e) || !deps.fallbackOnError) throw e;
     const run = await runAgent({ llm: createOfflineLLM(store), system, user, store, screen: deps.screen, rawInput, onStep: deps.onStep });
     const msg = e instanceof LLMError ? e.message : e instanceof Error ? e.message : String(e);
     return { run, usedFallback: true, error: msg };

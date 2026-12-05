@@ -50,6 +50,13 @@
     to { opacity: 1; transform: translateY(0); }
   }
   .toast-in { animation: toast-in 0.18s ease-out; }
+  @keyframes queue-fade {
+    0% { opacity: 1; }
+    60% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-3px); }
+  }
+  .queue-done { animation: queue-fade 2.5s ease-out forwards; }
+  @media (prefers-reduced-motion: reduce) { .queue-done { animation: queue-fade 2.5s steps(1, end) forwards; } }
 }
 
 /* While a block is being dragged, every element shows the grabbing cursor. */

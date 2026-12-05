@@ -26,6 +26,8 @@ export interface ProviderLLMOptions {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   maxRetries?: number;
+  /** Called with the wait (ms) before each 429/503 retry, so the UI can show 'waiting 12s'. */
+  onWait?: (ms: number) => void;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -116,6 +118,7 @@ async function withBackoff<T>(fn: () => Promise<T>, opts: ProviderLLMOptions): P
       const retryable = e instanceof LLMError && (e.status === 429 || e.status === 503);
       if (!retryable || attempt >= max) throw e;
       const wait = e.retryAfter !== undefined ? Math.min(e.retryAfter * 1000, 20_000) : Math.min(1000 * 2 ** attempt, 8000) + Math.floor(Math.random() * 250);
+      opts.onWait?.(wait);
       await sleep(wait);
     }
   }

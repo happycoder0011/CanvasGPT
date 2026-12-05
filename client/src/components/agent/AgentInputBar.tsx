@@ -1,14 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Mic, MicOff, CornerDownLeft, Loader2, Lock, KeyRound } from 'lucide-react';
 import { useUIStore } from '@/stores/ui.store';
 import { useAgentReady } from '@/hooks/useAgentReady';
-import { submitInput } from '@/lib/agent/runtime';
+import { initAgentQueue, submitInput } from '@/lib/agent/runtime';
+import { NoteQueueStrip } from './NoteQueueStrip';
 import { useDictation } from '@/hooks/useDictation';
 import { cn } from '@/lib/utils';
 
 /**
  * The one input on screen: fixed bottom-centre, never pans with the canvas.
- * Enter submits a note, chapter marker ("Ch 3: …"), "Book: Title by Author",
+ * Enter queues a note (the box is free again at once; the agent works through the queue in order;
+ * Shift+Enter adds a newline). A note can also be a chapter marker ("Ch 3: …"), "Book: Title by Author",
  * or a command ("/…", "? question", "summarise…"). Feedback is the toast line
  * under it; results land on the canvas as nodes and edges.
  *
@@ -21,7 +23,8 @@ export function AgentInputBar() {
   const toasts = useUIStore((s) => s.toasts);
   const dismiss = useUIStore((s) => s.dismissToast);
   const { ready, hasConfiguredProvider, offlineOk, keyRejected, rejectedLabel, activeLabel, activeModel, openKeySettings, setOfflineOk } = useAgentReady();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { initAgentQueue(); }, []);
   const dictation = useDictation((text) => void submitInput(text));
   const locked = !ready;
   const listening = dictation.active;
@@ -34,9 +37,19 @@ export function AgentInputBar() {
     }
     const text = value.trim();
     if (!text) return;
+    // Enqueue and hand the box straight back so the next note can be typed at once.
+    if (!submitInput(text)) return;
     setValue('');
-    void submitInput(text);
+    inputRef.current?.focus();
   };
+
+  // Grow with the text (Shift+Enter adds lines), up to a few lines.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [value]);
 
   const live = listening ? `${dictation.buffer} ${dictation.interim}`.trim() : '';
   const placeholder = locked
@@ -47,7 +60,7 @@ export function AgentInputBar() {
         ? 'transcribing…'
         : listening
           ? 'Listening… pause or say "next note" to add it'
-          : 'Type a note, "Ch 3: …", or /command… Enter to add';
+          : 'Type a note, "Ch 3: …" or /command · Enter to queue';
 
   const statusTitle = locked
     ? 'Add an AI key in Settings to use the map agent'
@@ -61,9 +74,10 @@ export function AgentInputBar() {
       className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[min(640px,calc(100vw-2rem))] flex flex-col items-center gap-1.5 pointer-events-none"
       onPointerDown={(e) => e.stopPropagation()}
     >
+      <NoteQueueStrip />
       <form
         className={cn(
-          'pointer-events-auto w-full flex items-center gap-2 pl-4 pr-2 py-2 rounded-2xl border shadow-2xl backdrop-blur-md transition-colors',
+          'pointer-events-auto w-full flex items-end gap-2 pl-4 pr-2 py-2 rounded-2xl border shadow-2xl backdrop-blur-md transition-colors',
           'bg-canvas-surface/95 border-canvas-border focus-within:border-canvas-accent/60',
           locked && 'focus-within:border-canvas-border',
           keyRejected && 'border-red-500/50',
@@ -80,8 +94,10 @@ export function AgentInputBar() {
             title={statusTitle}
           />
         )}
-        <input
+        <textarea
           ref={inputRef}
+          rows={1}
+          title="Enter queues the note · Shift+Enter adds a new line"
           data-testid="agent-input"
           aria-label="Add a note or ask the agent"
           aria-disabled={locked}
@@ -91,9 +107,11 @@ export function AgentInputBar() {
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === 'Enter' && listening) {
+            // Enter enqueues. While dictating, that commits the note into the same queue.
+            // Shift+Enter stays a newline in the textarea.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void dictation.stop({ commit: true });
+              submit();
               return;
             }
             if (e.key === 'Escape') {
@@ -103,7 +121,7 @@ export function AgentInputBar() {
           }}
           placeholder={placeholder}
           className={cn(
-            'flex-1 bg-transparent outline-none text-sm text-canvas-text placeholder:text-canvas-muted/50 min-w-0',
+            'flex-1 bg-transparent outline-none text-sm text-canvas-text placeholder:text-canvas-muted/50 min-w-0 resize-none py-1 leading-5 max-h-28',
             locked && 'cursor-not-allowed placeholder:text-canvas-muted/70',
           )}
         />

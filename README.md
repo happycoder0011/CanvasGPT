@@ -28,13 +28,14 @@ A local-first infinite canvas for reading notes. Type or dictate a note, and the
 
 ### Reading-notes agent
 
-The only input is the floating bar at the bottom centre. There is no chat panel. Type or dictate one note and press Enter. Results land on the canvas as nodes and edges, with a short status line under the bar. The only other fixed UI is the toolbar and the sidebar toggle.
+The only input is the floating bar at the bottom centre. There is no chat panel. Type or dictate a note and press Enter to queue it. Results land on the canvas as nodes and edges, with a short status line under the bar. The only other fixed UI is the toolbar and the sidebar toggle.
 
 - The agent classifies each note (quote, idea, person, event, definition, example, question, reflection, takeaway), places it under the right chapter or concept, draws typed relations, merges near-duplicates, auto-lays out the map, and refreshes chapter and book summaries every few notes.
 - **Distillation** — A long ramble becomes a short title (at most six words) and one to three tight bullets (at most 25 words in total). Filler is dropped. The effort goes into classification and links, not a transcript. Your full dictation is kept on the note; use **Show original** to see it. It is omitted from the PDF. Quotes are kept word for word. A ramble with several ideas can be split into linked notes; a restatement is merged into the existing note.
 - `Book: Atomic Habits by James Clear` sets the book root. `Chapter 3` or `Ch 3: …` moves the reading cursor. Title-case chapter names and `Chapter N: Short Title` are treated as chapters.
 - Commands start with `/` (or a verb such as *summarise*, *tidy*, *connect*). `? question` asks the agent; long answers become nodes.
-- **Dictation** — The mic button runs a session: pause, or say "next note", to commit each note. Interim text shows in the bar while you talk. Chrome and Safari use native Web Speech. Brave and Firefox transcribe on this device for free (a one-time model download of about 90 MB, then cached). Optional cloud Whisper uses your own OpenAI or Groq key, never the map-agent key. The language setting is `en-IN`, `en-US`, or `hi-IN`.
+- **Dictation** — The mic button runs a session: pause, or say "next note", to commit each note into the queue. Interim text shows in the bar while you talk. Chrome and Safari use native Web Speech. Brave and Firefox transcribe on this device for free (a one-time model download of about 90 MB, then cached). Optional cloud Whisper uses your own OpenAI or Groq key, never the map-agent key. The language setting is `en-IN`, `en-US`, or `hi-IN`.
+- **Note queue** — Enter adds the note to a queue above the bar and frees the box at once (Shift+Enter makes a newline), so you can dictate or type the next note while earlier ones run. The agent processes one note at a time, in order, because each note changes the map the next one sees. The queue is saved in this browser (IndexedDB) and resumes after a reload. Each chip shows queued, processing, done (then fades) or failed; click one to read the note, edit or remove it before it starts, or retry a failed one. Pause holds the queue after the current note. A rate limit waits with backoff ("waiting 12s"); a rejected key pauses the queue and shows **Fix key**, and it resumes when you save a working key. Each processed note is one undo step.
 - **Key-gated input** — The bar stays locked until an AI key is set. The placeholder reads "Add an AI key to start", and an **Add key** button opens Settings. A **continue without AI** link enables the offline rules and shows an **Offline mode** badge. A rejected key shows "<Provider> key was rejected" with a **Fix key** prompt.
 - **Model setup** — **Add key** (or the gear in the toolbar) opens *Map agent*. Pick a provider, paste its key, and save. The bar unlocks right away. Keys are stored per provider in this browser's localStorage (`canvasgpt_keys`) and are sent with each request only; the server never stores them. Old `canvasgpt_xai_key` settings are migrated automatically. Never put a key in the repo or in chat.
 
@@ -161,7 +162,6 @@ Or `npm run deploy`, which runs those two steps. Optional Pages secrets, set wit
 
 ## Coming soon
 
-- **A dictation queue** — the input clears as soon as you press Enter, so you can keep stacking notes while earlier ones are processed, with visible status and retry.
 - **Multi-select with a marquee** — a rectangle lasso on empty canvas, and dragging a whole selection together.
 
 ## Feedback
