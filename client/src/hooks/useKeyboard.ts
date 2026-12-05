@@ -111,7 +111,8 @@ export function useKeyboard() {
           store.removeConnection(store.selectedConnectionId);
         } else {
           const selectedIds = [...store.selectedBlockIds];
-          selectedIds.forEach((id) => store.removeBlock(id));
+          if (selectedIds.length) store.pushSnapshot(`Delete ${selectedIds.length} block(s)`);
+          selectedIds.forEach((id) => store.deleteBlock(id, { undoable: false }));
         }
         return;
       }

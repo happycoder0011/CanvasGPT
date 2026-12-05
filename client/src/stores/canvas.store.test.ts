@@ -57,3 +57,29 @@ describe('canvas store', () => {
     expect(useCanvasStore.getState().activeTool).toBe('select');
   });
 });
+
+describe('deleteBlock (× badge, keyboard and agent share this)', () => {
+  beforeEach(() => useCanvasStore.getState().resetCanvas());
+
+  it('removes the block and every connected edge, and is undoable', () => {
+    const s = useCanvasStore.getState();
+    const a = s.addBlock('text', { x: 0, y: 0 });
+    const b = s.addBlock('note', { x: 400, y: 0 });
+    const c = s.addBlock('code', { x: 800, y: 0 });
+    s.addConnection(a, b);
+    s.addConnection(b, c);
+    expect(useCanvasStore.getState().deleteBlock(b)).toBe(true);
+    let st = useCanvasStore.getState();
+    expect(st.blocks[b]).toBeUndefined();
+    expect(st.connections).toHaveLength(0);
+    expect(st.undo()).toMatch(/Delete/);
+    st = useCanvasStore.getState();
+    expect(st.blocks[b]).toBeDefined();
+    expect(st.connections).toHaveLength(2);
+  });
+
+  it('returns false for unknown ids and pushes no snapshot', () => {
+    expect(useCanvasStore.getState().deleteBlock('nope')).toBe(false);
+    expect(useCanvasStore.getState().undoStack).toHaveLength(0);
+  });
+});

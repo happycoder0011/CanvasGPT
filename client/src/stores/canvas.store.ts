@@ -46,6 +46,8 @@ interface CanvasState {
   addBlockAtViewportCenter: (type: BlockType, content?: string, screen?: Size) => string;
   updateBlock: (id: string, updates: Partial<Pick<Block, 'content' | 'position' | 'size' | 'meta'>>) => void;
   removeBlock: (id: string) => void;
+  /** User/agent-facing delete: removes the block and its edges; undoable unless `undoable: false`. */
+  deleteBlock: (id: string, opts?: { undoable?: boolean; label?: string }) => boolean;
   duplicateBlock: (id: string) => string | null;
 
   addConnection: (sourceId: string, targetId: string, opts?: { relation?: Relation; label?: string; select?: boolean }) => string | null;
@@ -267,6 +269,17 @@ export const useCanvasStore = create<CanvasState>()(
         if (!block) return;
         Object.assign(block, updates, { updatedAt: Date.now() });
       }),
+
+    deleteBlock: (id, opts) => {
+      const block = get().blocks[id];
+      if (!block) return false;
+      if (opts?.undoable !== false) {
+        const name = (typeof block.meta.title === 'string' && block.meta.title) || block.type;
+        get().pushSnapshot(opts?.label ?? `Delete ${name}`);
+      }
+      get().removeBlock(id);
+      return true;
+    },
 
     removeBlock: (id) =>
       set((state) => {

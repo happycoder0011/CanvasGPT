@@ -135,7 +135,7 @@ export function Inspector() {
           Send to back
         </button>
         <button
-          onClick={() => removeBlock(blockId)}
+          onClick={() => useCanvasStore.getState().deleteBlock(blockId)}
           className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />

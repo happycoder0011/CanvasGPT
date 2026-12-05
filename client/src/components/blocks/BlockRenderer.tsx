@@ -8,7 +8,7 @@ import { TableBlock } from './TableBlock';
 import { DrawingBlock } from './DrawingBlock';
 import { cn } from '@/lib/utils';
 import type { Block, Position, Size } from '@/types';
-import { GripHorizontal } from 'lucide-react';
+import { GripHorizontal, X } from 'lucide-react';
 import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
 import { useUIStore } from '@/stores/ui.store';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
@@ -212,6 +212,33 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       </div>
 
       <ConnectorHandles block={block} />
+
+      {/* ── Delete badge: half outside the top-right corner ── */}
+      <button
+        type="button"
+        data-delete-block={block.id}
+        title="Delete block"
+        aria-label="Delete block"
+        className={cn(
+          'absolute -top-3 -right-3 z-30 w-6 h-6 rounded-full flex items-center justify-center',
+          'bg-canvas-surface border border-red-400/70 text-red-300 shadow',
+          'hover:bg-red-500 hover:text-white transition-opacity touch-manipulation',
+          // after:-inset-2 enlarges the hit area for touch without growing the badge
+          "after:content-[''] after:absolute after:-inset-2",
+          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
+        )}
+        onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+        onPointerUp={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          useUIStore.getState().closePicker();
+          useCanvasStore.getState().deleteBlock(block.id);
+        }}
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
 
       {/* ── Resize handle ── */}
       {isSelected && (
