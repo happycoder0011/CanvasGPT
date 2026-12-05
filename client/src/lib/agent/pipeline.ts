@@ -49,7 +49,8 @@ export function detectMode(raw: string): { mode: InputMode; text: string } {
   if (/^\?\s*\S/.test(text)) return { mode: 'command', text: `Answer this question about the book: ${text.slice(1).trim()}` };
   if (BOOK_RE.test(text)) return { mode: 'book', text };
   const marker = parseChapterMarker(text);
-  if (marker && !marker.rest) return { mode: 'chapter', text };
+  // "Chapter 1" or "Chapter 1: The Boy Who Lived" (a short title, not a sentence) is a chapter marker.
+  if (marker && (!marker.rest || (marker.rest.split(/\s+/).length <= 6 && !/[.?!"”]$/.test(marker.rest)))) return { mode: 'chapter', text };
   if (COMMAND_VERBS.test(text)) return { mode: 'command', text };
   return { mode: 'note', text };
 }

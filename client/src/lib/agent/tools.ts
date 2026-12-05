@@ -330,6 +330,8 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
         return { ok: true, id: shortId(root.id), merged: true, note: 'there is one book root; it was renamed' };
       }
       const id = ensureRoot(ctx, title, false);
+      const body = a.content.startsWith(title) ? a.content.slice(title.length).trim() : a.content.trim();
+      if (body) ctx.store.getState().updateBlock(id, { content: `# ${title}\n\n${body}` });
       ctx.effects.log.push(`Started book "${title}"`);
       return { ok: true, id: shortId(id) };
     }
