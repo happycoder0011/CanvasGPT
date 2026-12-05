@@ -81,7 +81,7 @@ export function NoteQueueStrip() {
         )}
       </div>
 
-      <ul className="flex flex-wrap gap-1 max-h-[76px] overflow-y-auto" data-testid="queue-chips">
+      <ul className="flex flex-wrap gap-1 max-h-[112px] overflow-y-auto" data-testid="queue-chips">
         {visible.map((item) => {
           const waiting = item.status === 'processing' && !!item.waitUntil && item.waitUntil > now;
           return (

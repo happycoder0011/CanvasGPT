@@ -1,6 +1,6 @@
 /**
  * Typing into the agent input must never be touched by canvas/camera shortcuts:
- * Enter submits (offline mode and with a key), Space types a space, arrows/Cmd+-/Shift+1 are ignored,
+ * Enter enqueues, Space types a space, arrows/Cmd+-/Shift+1 are ignored,
  * and IME composition is ignored. Also: shortcuts still work when focus is NOT in a field.
  *   CANVASGPT_URL=http://localhost:5173/ PLAYWRIGHT=... node e2e/input-keys.mjs
  */
@@ -39,10 +39,12 @@ async function typingSuite(page, label, submitted) {
   await page.evaluate(() => { const i = document.querySelector('[data-testid=agent-input]'); for (const k of ['ArrowLeft', 'ArrowDown', 'Enter']) i.dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing: true, keyCode: 229, bubbles: true, cancelable: true })); });
   check(`${label}: IME-composing keys are ignored`, (await vp(page)) === v0 && (await page.inputValue(IN)) === val0, `${await vp(page)} ${await page.inputValue(IN)}`);
   const n0 = await blocks(page);
+  // Shift+Enter is a newline, not a submit
+  await page.keyboard.press('Shift+Enter'); await page.keyboard.type('line two');
+  check(`${label}: Shift+Enter adds a newline and does not submit`, (await page.inputValue(IN)).includes('\n') && (await blocks(page)) === n0);
   await page.press(IN, 'Enter');
   await page.waitForTimeout(600);
-  check(`${label}: preventDefault was never called on the Enter keydown`, await page.evaluate(() => window.__spacePrevented.filter(([k]) => k === 'Enter').length === 0));
-  check(`${label}: Enter submits`, await submitted(n0), `value="${await page.inputValue(IN)}"`);
+  check(`${label}: Enter enqueues the note (input clears, note is processed)`, await submitted(n0), `value="${await page.inputValue(IN)}"`);
   const editing = await page.evaluate(() => !!document.querySelector('[data-block-id] textarea'));
   check(`${label}: Enter in the input did not put the selected node into edit mode`, !editing);
 }
@@ -54,7 +56,7 @@ async function typingSuite(page, label, submitted) {
   check('no key: input starts locked', await page.locator(IN).isDisabled());
   await page.click('[data-testid=continue-without-ai]'); await page.waitForTimeout(200);
   check('offline mode unlocks the input', await page.locator(IN).isEnabled());
-  await typingSuite(page, 'offline', async (n0) => (await page.inputValue(IN)) === '' && (await blocks(page)) > n0);
+  await typingSuite(page, 'offline', async (n0) => { await page.waitForFunction((n) => Object.keys(window.__canvasgpt.canvas.getState().blocks).length > n, n0, { timeout: 8000 }).catch(() => {}); return (await page.inputValue(IN)) === '' && (await blocks(page)) > n0; });
   await ctx.close();
 }
 // 2) with a key: Enter sends the request (mocked), input clears
@@ -71,7 +73,7 @@ async function typingSuite(page, label, submitted) {
   await page.goto(URL); await page.waitForSelector(IN);
   await page.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready); await page.waitForTimeout(400);
   check('with a key: input is enabled', await page.locator(IN).isEnabled());
-  await typingSuite(page, 'with key', async () => posts >= 1 || (await page.locator('[data-testid=agent-key-error]').count()) > 0);
+  await typingSuite(page, 'with key', async () => { await page.waitForTimeout(800); return (await page.inputValue(IN)) === '' && (posts >= 1 || (await page.locator('[data-testid=agent-key-error], [data-testid=queue-chip]').count()) > 0); });
   await ctx.close();
 }
 // 3) outside a field the shortcuts do work (Enter edits, arrows pan, Shift+1 fits)

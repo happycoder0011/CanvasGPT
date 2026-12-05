@@ -1008,6 +1008,7 @@ const waitIdle = (pg, ms = 60000) => pg.waitForFunction(() => document.querySele
   const chips = await chipInfo(pg);
   check('6 notes queued in one go while the first is still being processed', chips.length === 6 && (chips[0].status === 'processing' || chips[0].status === 'queued') && chips.slice(1).every((c) => c.status === 'queued'), JSON.stringify(chips.map((c) => c.status)));
   check('input clears and refocuses instantly after every Enter (usable, never blocked)', cleared && focused && typingMs < 5000, `${typingMs}ms`);
+  check('5+ queued chips are never clipped (the chip list grows to fit up to ~4 rows)', await pg.$eval('[data-testid=queue-chips]', (ul) => ul.scrollHeight <= ul.clientHeight + 1 && [...ul.children].every((li) => li.getBoundingClientRect().bottom <= ul.getBoundingClientRect().bottom + 1)), await pg.$eval('[data-testid=queue-chips]', (ul) => `${ul.scrollHeight}/${ul.clientHeight}`));
   check('queue count is shown', /Queue · 6/.test(await pg.textContent('[data-testid=queue-count]')));
   check('chips show a truncated preview', chips.every((c) => c.text.length > 40) && (await pg.$$eval('[data-testid=queue-chip] span.truncate', (s) => s.every((x) => x.textContent.length <= 36))));
   check('first chip shows processing with a spinner', await pg.locator('[data-testid=queue-chip][data-status=processing] svg.animate-spin').count() === 1);
