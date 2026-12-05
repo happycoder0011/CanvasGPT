@@ -1,70 +1,107 @@
 import { create } from 'zustand';
 import {
-  OFFLINE_OK_STORAGE,
-  XAI_KEY_STORAGE,
-  XAI_MODEL_STORAGE,
-  readOfflineOk,
-  writeOfflineOk,
+  CONFIG_STORAGE, KEYS_STORAGE, LEGACY_XAI_KEY, LEGACY_XAI_MODEL, OFFLINE_OK_STORAGE,
+  loadAgentStorage, readOfflineOk, saveConfig, saveKeys, writeOfflineOk,
+  type AgentConfig, type KeyMap,
 } from '@/lib/agent/provider';
+import type { ProviderId } from '@/lib/providers/registry';
 
 const API_KEY_STORAGE = 'canvasgpt_api_key';
 const PROVIDER_STORAGE = 'canvasgpt_provider';
-export { XAI_KEY_STORAGE, XAI_MODEL_STORAGE, OFFLINE_OK_STORAGE };
-export const DEFAULT_XAI_MODEL = 'grok-4.7';
+export { KEYS_STORAGE, CONFIG_STORAGE, OFFLINE_OK_STORAGE };
 
 const ls = (k: string) => (typeof localStorage !== 'undefined' ? localStorage.getItem(k) : null);
+const storage = () => (typeof localStorage !== 'undefined' ? localStorage : null);
 
+/** The inline-AI (Cmd+K) provider. Separate from the map agent's provider below. */
 export type AIProvider = 'gemini-free' | 'anthropic';
-export type SettingsFocus = 'xai-key' | null;
+export type SettingsFocus = 'agent-key' | null;
+
+export interface AgentSettingsInput {
+  provider: ProviderId;
+  /** Omit to keep the stored key; '' removes it. */
+  key?: string;
+  model: string;
+  baseUrl?: string;
+  promptMode?: boolean;
+}
 
 interface SettingsState {
   apiKey: string;
   provider: AIProvider;
   showSettings: boolean;
   settingsFocus: SettingsFocus;
-  /** xAI key for the map agent. Browser-only (localStorage); never exported or committed. */
-  xaiKey: string;
-  xaiModel: string;
+  /** Map-agent keys by provider. Browser-only (localStorage); never exported or committed. */
+  keys: KeyMap;
+  /** Map-agent last-used provider and per-provider model / base URL / prompt mode. */
+  config: AgentConfig;
   /** User opted into offline rules (no model). Remembered in localStorage. */
   offlineOk: boolean;
-  /** Cached result of probing the proxy for a server-side key. null = not yet probed. */
-  serverKey: boolean | null;
-  /** The last agent request was rejected (401/403). */
-  keyRejected: boolean;
-  setXaiKey: (key: string) => void;
-  setXaiModel: (model: string) => void;
+  /** Providers with a server-side key (from /api/agent/status). null = not yet probed. */
+  serverKeys: Record<string, boolean> | null;
+  /** Local servers that answered a probe. */
+  localReachable: Record<string, boolean | null>;
+  /** The provider whose key the last request rejected (401/403), or null. */
+  rejectedProvider: ProviderId | null;
   setApiKey: (key: string) => void;
   clearApiKey: () => void;
   setProvider: (provider: AIProvider) => void;
+  setProviderKey: (id: ProviderId, key: string) => void;
+  setAgentProvider: (id: ProviderId) => void;
+  saveAgentSettings: (input: AgentSettingsInput) => void;
   setOfflineOk: (ok: boolean) => void;
-  setServerKey: (ok: boolean) => void;
-  setKeyRejected: (rejected: boolean) => void;
+  setServerKeys: (keys: Record<string, boolean>) => void;
+  setLocalReachable: (id: ProviderId, ok: boolean) => void;
+  setKeyRejected: (id: ProviderId | null) => void;
   toggleSettings: () => void;
   setShowSettings: (show: boolean) => void;
   openSettings: (focus?: SettingsFocus) => void;
   hydrateFromStorage: () => void;
 }
 
-export const useSettingsStore = create<SettingsState>((set) => ({
+const initial = loadAgentStorage(storage());
+
+export const useSettingsStore = create<SettingsState>((set, get) => ({
   apiKey: ls(API_KEY_STORAGE) ?? '',
   provider: (ls(PROVIDER_STORAGE) as AIProvider) ?? 'gemini-free',
   showSettings: false,
   settingsFocus: null,
-  xaiKey: ls(XAI_KEY_STORAGE) ?? '',
-  xaiModel: ls(XAI_MODEL_STORAGE) || DEFAULT_XAI_MODEL,
+  keys: initial.keys,
+  config: initial.config,
   offlineOk: readOfflineOk(),
-  serverKey: null,
-  keyRejected: false,
+  serverKeys: null,
+  localReachable: {},
+  rejectedProvider: null,
 
-  setXaiKey: (key: string) => {
-    if (key) localStorage.setItem(XAI_KEY_STORAGE, key);
-    else localStorage.removeItem(XAI_KEY_STORAGE);
-    set({ xaiKey: key, keyRejected: false });
+  setProviderKey: (id, key) => {
+    const keys = { ...get().keys };
+    if (key.trim()) keys[id] = key.trim(); else delete keys[id];
+    const s = storage(); if (s) saveKeys(s, keys);
+    set((st) => ({ keys, rejectedProvider: st.rejectedProvider === id ? null : st.rejectedProvider }));
   },
-  setXaiModel: (model: string) => {
-    const m = model.trim() || DEFAULT_XAI_MODEL;
-    localStorage.setItem(XAI_MODEL_STORAGE, m);
-    set({ xaiModel: m });
+
+  setAgentProvider: (id) => {
+    const config = { ...get().config, provider: id };
+    const s = storage(); if (s) saveConfig(s, config);
+    set({ config });
+  },
+
+  saveAgentSettings: ({ provider, key, model, baseUrl, promptMode }) => {
+    const st = get();
+    const keys = { ...st.keys };
+    if (key !== undefined) { if (key.trim()) keys[provider] = key.trim(); else delete keys[provider]; }
+    const config: AgentConfig = {
+      provider,
+      models: { ...st.config.models, [provider]: model.trim() },
+      baseUrls: { ...st.config.baseUrls },
+      promptMode: { ...st.config.promptMode },
+    };
+    if (!model.trim()) delete config.models[provider];
+    if (baseUrl !== undefined) { if (baseUrl.trim()) config.baseUrls[provider] = baseUrl.trim(); else delete config.baseUrls[provider]; }
+    if (promptMode !== undefined) { if (promptMode) config.promptMode[provider] = true; else delete config.promptMode[provider]; }
+    const s = storage();
+    if (s) { saveKeys(s, keys); saveConfig(s, config); }
+    set({ keys, config, rejectedProvider: st.rejectedProvider === provider && key ? null : st.rejectedProvider, localReachable: { ...st.localReachable, [provider]: null } });
   },
 
   setApiKey: (key: string) => {
@@ -87,37 +124,29 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     set({ offlineOk: ok });
   },
 
-  setServerKey: (ok: boolean) => set({ serverKey: ok }),
-  setKeyRejected: (rejected: boolean) => set({ keyRejected: rejected }),
+  setServerKeys: (serverKeys) => set({ serverKeys }),
+  setLocalReachable: (id, ok) => set((s) => ({ localReachable: { ...s.localReachable, [id]: ok } })),
+  setKeyRejected: (id) => set({ rejectedProvider: id }),
 
   toggleSettings: () => set((s) => ({ showSettings: !s.showSettings, settingsFocus: s.showSettings ? null : s.settingsFocus })),
   setShowSettings: (show: boolean) => set((s) => ({ showSettings: show, settingsFocus: show ? s.settingsFocus : null })),
   openSettings: (focus?: SettingsFocus) => set({ showSettings: true, settingsFocus: focus ?? null }),
 
   hydrateFromStorage: () => {
-    if (typeof localStorage === 'undefined') return;
-    set({
-      xaiKey: localStorage.getItem(XAI_KEY_STORAGE) ?? '',
-      xaiModel: localStorage.getItem(XAI_MODEL_STORAGE) || DEFAULT_XAI_MODEL,
-      offlineOk: readOfflineOk(),
-      keyRejected: false,
-    });
+    const s = storage();
+    if (!s) return;
+    const loaded = loadAgentStorage(s);
+    set({ keys: loaded.keys, config: loaded.config, offlineOk: readOfflineOk(), rejectedProvider: null });
   },
 }));
 
-/** Keep the store in sync when another tab changes the key or the offline opt-in. */
+/** Keep the store in sync when another tab changes keys, the provider, or the offline opt-in. */
 export function bindSettingsStorageSync(): () => void {
   if (typeof window === 'undefined') return () => {};
+  const watched = new Set([KEYS_STORAGE, CONFIG_STORAGE, OFFLINE_OK_STORAGE, LEGACY_XAI_KEY, LEGACY_XAI_MODEL]);
   const onStorage = (e: StorageEvent) => {
     if (e.storageArea && e.storageArea !== localStorage) return;
-    if (
-      e.key === null
-      || e.key === XAI_KEY_STORAGE
-      || e.key === XAI_MODEL_STORAGE
-      || e.key === OFFLINE_OK_STORAGE
-    ) {
-      useSettingsStore.getState().hydrateFromStorage();
-    }
+    if (e.key === null || watched.has(e.key)) useSettingsStore.getState().hydrateFromStorage();
   };
   window.addEventListener('storage', onStorage);
   return () => window.removeEventListener('storage', onStorage);

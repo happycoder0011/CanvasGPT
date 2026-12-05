@@ -3,44 +3,11 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { localBookSummary, localChapterSummary } from './synthesis';
 import { distillInput, formatNoteContent } from './distill';
 
-export const XAI_DEFAULT_MODEL = 'grok-4.7';
-export const AGENT_ENDPOINT = '/api/agent/chat';
+export const AGENT_BASE = '/api/agent';
 
+/** A model call that failed. `status` is normalised: 401 = bad key, 429 = back off, 422 = unusable output. */
 export class LLMError extends Error {
-  constructor(message: string, public status?: number) { super(message); }
-}
-
-export interface XaiOptions {
-  apiKey?: string;
-  model?: string;
-  endpoint?: string;
-  fetchImpl?: typeof fetch;
-}
-
-/**
- * Talks to the app's own proxy (Express locally, Pages Function when deployed),
- * which forwards to https://api.x.ai/v1/chat/completions. The browser key travels
- * in X-API-Key; if absent, the proxy falls back to its XAI_API_KEY env var.
- */
-export function createXaiLLM(opts: XaiOptions): LLMClient {
-  const doFetch = opts.fetchImpl ?? fetch;
-  return async ({ messages, tools }) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Provider': 'xai' };
-    if (opts.apiKey) headers['X-API-Key'] = opts.apiKey;
-    const res = await doFetch(opts.endpoint ?? AGENT_ENDPOINT, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ model: opts.model || XAI_DEFAULT_MODEL, messages, tools, tool_choice: 'auto', temperature: 0.2 }),
-    });
-    const data = await res.json().catch(() => ({})) as { error?: string | { message?: string }; choices?: { message?: LLMResponse }[] };
-    if (!res.ok) {
-      const msg = typeof data.error === 'string' ? data.error : data.error?.message;
-      throw new LLMError(msg || `Agent request failed (${res.status})`, res.status);
-    }
-    const msg = data.choices?.[0]?.message;
-    if (!msg) throw new LLMError('Empty response from model');
-    return { content: msg.content ?? null, tool_calls: msg.tool_calls?.length ? msg.tool_calls : undefined };
-  };
+  constructor(message: string, public status?: number, public code?: string, public retryAfter?: number) { super(message); }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -90,7 +57,7 @@ export function createOfflineLLM(store = useCanvasStore): LLMClient {
     if (mode === 'command') {
       if (last.role === 'tool') return { content: 'done' };
       if (/\b(layout|tidy|organi[sz]e|reorgani[sz]e|arrange|clean ?up)\b/i.test(note)) return { content: null, tool_calls: [call('auto_layout', {})] };
-      return { content: null, tool_calls: [call('reply', { text: 'Offline mode only places notes, tidies and summarises. Add your xAI key in Settings for commands.' })] };
+      return { content: null, tool_calls: [call('reply', { text: 'Offline mode only places notes, tidies and summarises. Add an AI key in Settings for commands.' })] };
     }
 
     let hints: Hints = {};

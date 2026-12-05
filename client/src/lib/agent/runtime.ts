@@ -2,19 +2,35 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useUIStore } from '@/stores/ui.store';
 import { setBeforeSwitch } from '@/stores/workspace.store';
-import { isAgentUnlocked, isProviderAuthError } from './provider';
-import { createOfflineLLM, createXaiLLM } from './llm';
+import { isAgentUnlocked, isProviderAuthError, resolveActiveProvider } from './provider';
+import { createOfflineLLM } from './llm';
+import { createProviderLLM } from './providerClient';
+import { getProvider, type ProviderId } from '../providers/registry';
 import { processInput, type ProcessResult } from './pipeline';
 import type { LLMClient } from './types';
 
 /** Test hook: Playwright can inject a scripted LLM via window.__canvasgptLLM. */
 declare global { interface Window { __canvasgptLLM?: LLMClient } }
 
-function currentLLM(): { llm: LLMClient; online: boolean } {
+function currentLLM(): { llm: LLMClient; online: boolean; provider?: ProviderId } {
   if (typeof window !== 'undefined' && window.__canvasgptLLM) return { llm: window.__canvasgptLLM, online: true };
-  const { xaiKey, xaiModel, serverKey, offlineOk } = useSettingsStore.getState();
-  if (xaiKey || serverKey) return { llm: createXaiLLM({ apiKey: xaiKey || undefined, model: xaiModel }), online: true };
-  if (offlineOk) return { llm: createOfflineLLM(), online: false };
+  const st = useSettingsStore.getState();
+  const active = resolveActiveProvider(st);
+  if (active) {
+    const info = getProvider(active);
+    return {
+      llm: createProviderLLM({
+        provider: active,
+        key: st.keys[active],
+        model: st.config.models[active] || info.defaultModel,
+        baseUrl: st.config.baseUrls[active],
+        promptMode: st.config.promptMode[active],
+      }),
+      online: true,
+      provider: active,
+    };
+  }
+  if (st.offlineOk) return { llm: createOfflineLLM(), online: false };
   throw new Error('No AI provider configured');
 }
 
@@ -51,14 +67,17 @@ export function submitInput(text: string): Promise<ProcessResult | null> {
   const run = async () => {
     const ui = useUIStore.getState();
     const settings = useSettingsStore.getState();
-    if (!isAgentUnlocked({ browserKey: settings.xaiKey, serverKey: settings.serverKey, offlineOk: settings.offlineOk })
+    if (!isAgentUnlocked(settings)
         && !(typeof window !== 'undefined' && window.__canvasgptLLM)) {
       ui.toast('Add an AI key to start', 'error', 4000);
       return null;
     }
     ui.setAgentBusy(true);
+    let provider: ProviderId | undefined;
     try {
-      const { llm, online } = currentLLM();
+      const cur = currentLLM();
+      const { llm, online } = cur;
+      provider = cur.provider;
       const res = await processInput(text, {
         llm,
         fallbackOnError: online,
@@ -79,7 +98,7 @@ export function submitInput(text: string): Promise<ProcessResult | null> {
       return res;
     } catch (e) {
       if (isProviderAuthError(e)) {
-        useSettingsStore.getState().setKeyRejected(true);
+        useSettingsStore.getState().setKeyRejected(provider ?? useSettingsStore.getState().config.provider);
         return null;
       }
       ui.toast(`Agent error: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);

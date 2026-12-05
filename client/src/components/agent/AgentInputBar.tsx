@@ -20,7 +20,7 @@ export function AgentInputBar() {
   const busy = useUIStore((s) => s.agentBusy);
   const toasts = useUIStore((s) => s.toasts);
   const dismiss = useUIStore((s) => s.dismissToast);
-  const { ready, hasConfiguredProvider, offlineOk, keyRejected, openKeySettings, setOfflineOk } = useAgentReady();
+  const { ready, hasConfiguredProvider, offlineOk, keyRejected, rejectedLabel, activeLabel, activeModel, openKeySettings, setOfflineOk } = useAgentReady();
   const inputRef = useRef<HTMLInputElement>(null);
   const dictation = useDictation((text) => void submitInput(text));
   const canDictate = speechSupported() && ready;
@@ -44,7 +44,7 @@ export function AgentInputBar() {
   const statusTitle = locked
     ? 'Add an AI key in Settings to use the map agent'
     : hasConfiguredProvider
-      ? (keyRejected ? 'The last request was rejected. Check your AI key.' : 'Map agent ready')
+      ? (keyRejected ? 'The last request was rejected. Check your AI key.' : `Map agent ready · ${activeLabel}${activeModel ? ` · ${activeModel}` : ''}`)
       : 'Offline mode (rules only). Add an AI key for the full agent.';
 
   return (
@@ -161,7 +161,7 @@ export function AgentInputBar() {
           role="alert"
           className="pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-red-500/10 border border-red-500/30 text-red-300 flex items-center gap-2"
         >
-          Grok key was rejected
+          {rejectedLabel} key was rejected
           <button
             type="button"
             data-testid="agent-fix-key"

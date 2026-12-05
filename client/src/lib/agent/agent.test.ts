@@ -3,7 +3,7 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { executeTool, parseArgs } from './tools';
 import { emptyEffects, type LLMClient, type ToolCall } from './types';
 import { runAgent } from './loop';
-import { createOfflineLLM, createXaiLLM, LLMError } from './llm';
+import { createOfflineLLM, LLMError } from './llm';
 import { detectMode, processInput } from './pipeline';
 
 const ctx = () => ({ store: useCanvasStore, effects: emptyEffects() });
@@ -142,25 +142,5 @@ describe('pipeline (offline rules)', () => {
     expect(Object.keys(S().blocks).length).toBeGreaterThan(before);
     S().undo();
     expect(Object.keys(S().blocks).length).toBe(before);
-  });
-});
-
-describe('xAI client', () => {
-  it('posts OpenAI-shaped requests to the proxy and parses tool calls', async () => {
-    let body: Record<string, unknown> = {};
-    let headers: Record<string, string> = {};
-    const fetchImpl = (async (_url: string, init: RequestInit) => {
-      body = JSON.parse(init.body as string);
-      headers = init.headers as Record<string, string>;
-      return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [{ id: '1', type: 'function', function: { name: 'auto_layout', arguments: '{}' } }] } }] }));
-    }) as unknown as typeof fetch;
-    const r = await createXaiLLM({ apiKey: 'xai-test', model: 'grok-4.7', fetchImpl })({ messages: [{ role: 'user', content: 'hi' }], tools: [] });
-    expect(body.model).toBe('grok-4.7');
-    expect(headers['X-API-Key']).toBe('xai-test');
-    expect(r.tool_calls![0]!.function.name).toBe('auto_layout');
-  });
-  it('throws LLMError with status on HTTP errors', async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: { message: 'nope' } }), { status: 401 })) as unknown as typeof fetch;
-    await expect(createXaiLLM({ fetchImpl })({ messages: [], tools: [] })).rejects.toMatchObject({ status: 401 });
   });
 });

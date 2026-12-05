@@ -209,7 +209,7 @@ export function Toolbar() {
         <button
           onClick={() => useSettingsStore.getState().toggleSettings()}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Settings (AI provider, xAI Grok key)"
+          title="Settings (AI provider and model keys)"
           aria-label="Settings"
         >
           <Settings className="w-4 h-4" />

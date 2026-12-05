@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSettingsStore, type AIProvider } from '@/stores/settings.store';
 import { Key, X, Eye, EyeOff, Check, Zap, Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { AgentProviderSettings } from './AgentProviderSettings';
 
 export function ApiKeyModal() {
   const showSettings = useSettingsStore((s) => s.showSettings);
@@ -205,88 +206,9 @@ export function ApiKeyModal() {
               </button>
             </div>
           )}
-          <XaiAgentSettings />
+          <AgentProviderSettings />
         </div>
       </div>
     </div>
-  );
-}
-
-/** Map agent (input bar) settings: xAI Grok key and model. Independent of the inline-AI provider above. */
-function XaiAgentSettings() {
-  const xaiKey = useSettingsStore((s) => s.xaiKey);
-  const xaiModel = useSettingsStore((s) => s.xaiModel);
-  const setXaiKey = useSettingsStore((s) => s.setXaiKey);
-  const setXaiModel = useSettingsStore((s) => s.setXaiModel);
-  const setShowSettings = useSettingsStore((s) => s.setShowSettings);
-  const settingsFocus = useSettingsStore((s) => s.settingsFocus);
-  const showSettings = useSettingsStore((s) => s.showSettings);
-  const [key, setKey] = useState('');
-  const [model, setModel] = useState(xaiModel);
-  const [reveal, setReveal] = useState(false);
-  const keyInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => setModel(xaiModel), [xaiModel]);
-  useEffect(() => {
-    if (showSettings && settingsFocus === 'xai-key') {
-      const t = window.setTimeout(() => {
-        keyInputRef.current?.scrollIntoView({ block: 'center' });
-        keyInputRef.current?.focus();
-      }, 50);
-      return () => window.clearTimeout(t);
-    }
-  }, [showSettings, settingsFocus]);
-
-  return (
-    <form
-      data-testid="xai-settings"
-      className="space-y-2.5 pt-3 border-t border-canvas-border/30"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (key.trim()) setXaiKey(key.trim());
-        setXaiModel(model);
-        setKey('');
-        if (key.trim()) setShowSettings(false);
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-canvas-text">Map agent · xAI Grok</span>
-        <span className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded', xaiKey ? 'bg-green-500/20 text-green-400' : 'bg-canvas-border/30 text-canvas-muted')}>
-          {xaiKey ? `KEY …${xaiKey.slice(-4)}` : 'OFFLINE RULES'}
-        </span>
-      </div>
-      <div className="relative">
-        <input
-          ref={keyInputRef}
-          data-testid="xai-key-input"
-          aria-label="xAI API key"
-          autoFocus={settingsFocus === 'xai-key'}
-          type={reveal ? 'text' : 'password'}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          placeholder={xaiKey ? 'Replace key (xai-…)' : 'xai-…'}
-          className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 pr-10 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
-          onKeyDown={(e) => e.stopPropagation()}
-        />
-        <button type="button" onClick={() => setReveal(!reveal)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-canvas-muted hover:text-canvas-text">
-          {reveal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-        </button>
-      </div>
-      <input
-        aria-label="xAI model"
-        value={model}
-        onChange={(e) => setModel(e.target.value)}
-        className="w-full bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 font-mono"
-        onKeyDown={(e) => e.stopPropagation()}
-      />
-      <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
-        Stored only in this browser and sent to the app's /api/agent/chat proxy, which forwards it to api.x.ai. The input bar stays locked until a key is set. "continue without AI" on the bar opts into offline rules (classify, place, merge, summarise).
-      </p>
-      <div className="flex gap-2">
-        <button type="submit" className="flex-1 py-2 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90">Save</button>
-        {xaiKey && (
-          <button type="button" onClick={() => setXaiKey('')} className="px-3 py-2 rounded-lg text-[11px] text-red-400 hover:bg-red-500/10">Remove key</button>
-        )}
-      </div>
-    </form>
   );
 }

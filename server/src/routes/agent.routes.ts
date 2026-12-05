@@ -1,31 +1,22 @@
 import { Router, Request, Response } from 'express';
+import { handleAgent, type ProxyEnv } from '../../../client/src/lib/providers/proxy.js';
 
-/** POST /api/agent/chat — local-dev twin of functions/api/agent/chat.ts. */
+/**
+ * /api/agent/{chat,models,status}: local-dev twin of functions/api/agent/*.
+ * Both call the same core (client/src/lib/providers/proxy.ts).
+ */
 const router = Router();
-const XAI_URL = 'https://api.x.ai/v1/chat/completions';
-const MODEL_RE = /^[\w.:-]{1,64}$/;
+const headers = (req: Request) => ({ get: (n: string) => req.header(n) ?? null });
+const send = (res: Response, out: { status: number; body: unknown }) => { res.setHeader('Cache-Control', 'no-store'); res.status(out.status).json(out.body); };
 
 router.post('/chat', async (req: Request, res: Response) => {
-  const key = (req.header('X-API-Key') || process.env.XAI_API_KEY || '').trim();
-  if (!key) { res.status(401).json({ error: 'No xAI API key. Add one in Settings → Map agent.' }); return; }
-  const body = req.body ?? {};
-  if (typeof body.model !== 'string' || !MODEL_RE.test(body.model)) { res.status(400).json({ error: 'Invalid model' }); return; }
-  if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 200) { res.status(400).json({ error: 'Invalid messages' }); return; }
-  if (body.tools !== undefined && (!Array.isArray(body.tools) || body.tools.length > 64)) { res.status(400).json({ error: 'Invalid tools' }); return; }
-  try {
-    const upstream = await fetch(XAI_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: body.model, messages: body.messages, tools: body.tools,
-        tool_choice: body.tools ? body.tool_choice ?? 'auto' : undefined,
-        temperature: typeof body.temperature === 'number' ? body.temperature : 0.2, stream: false,
-      }),
-    });
-    res.status(upstream.status).type('application/json').send(await upstream.text());
-  } catch {
-    res.status(502).json({ error: 'Could not reach api.x.ai' });
-  }
+  send(res, await handleAgent({ action: 'chat', headers: headers(req), body: req.body ?? null, env: process.env as ProxyEnv }));
+});
+router.post('/models', async (req: Request, res: Response) => {
+  send(res, await handleAgent({ action: 'models', headers: headers(req), body: req.body ?? null, env: process.env as ProxyEnv }));
+});
+router.get('/status', async (req: Request, res: Response) => {
+  send(res, await handleAgent({ action: 'status', headers: headers(req), env: process.env as ProxyEnv }));
 });
 
 export default router;

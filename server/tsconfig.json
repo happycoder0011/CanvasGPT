@@ -4,7 +4,6 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "dist",
-    "rootDir": "src",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -14,6 +13,14 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src/**/*",
+    "../client/src/lib/providers/**/*.ts",
+    "../client/src/lib/agent/types.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "../client/src/lib/providers/**/*.test.ts"
+  ]
 }

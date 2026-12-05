@@ -70,12 +70,12 @@ await shot(page, '01-initial');
   check('Add key button is shown', await page.locator('[data-testid=agent-add-key]').isVisible());
   await shot(page, 'keygate-locked');
   await page.click('[data-testid=agent-add-key]');
-  await page.waitForSelector('[data-testid=xai-settings]');
-  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'xai-key-input');
+  await page.waitForSelector('[data-testid=agent-settings]');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'agent-key-input');
   const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') || '');
-  check('Add key opens settings focused on the key field', focused === 'xai-key-input', focused);
+  check('Add key opens settings focused on the key field', focused === 'agent-key-input', focused);
   await page.click('[data-testid=settings-close]');
-  await page.waitForSelector('[data-testid=xai-settings]', { state: 'hidden' });
+  await page.waitForSelector('[data-testid=agent-settings]', { state: 'hidden' });
   await page.click('[data-testid=continue-without-ai]');
   await page.waitForTimeout(150);
   check('continue without AI unlocks the input', await input.isEnabled());
@@ -625,10 +625,10 @@ check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await p2.waitForSelector('[data-testid=agent-add-key]');
   check('fresh session starts locked', await p2.locator('[data-testid=agent-input]').isDisabled());
   await p2.click('[data-testid=agent-add-key]');
-  await p2.waitForSelector('[data-testid=xai-key-input]');
-  await p2.fill('[data-testid=xai-key-input]', 'xai-fake-test-key');
-  await p2.click('[data-testid=xai-settings] button[type=submit]');
-  await p2.waitForSelector('[data-testid=xai-settings]', { state: 'hidden' });
+  await p2.waitForSelector('[data-testid=agent-key-input]');
+  await p2.fill('[data-testid=agent-key-input]', 'xai-fake-test-key');
+  await p2.click('[data-testid=agent-settings] button[type=submit]');
+  await p2.waitForSelector('[data-testid=agent-settings]', { state: 'hidden' });
   check('saving a key unlocks the input', await p2.locator('[data-testid=agent-input]').isEnabled());
   check('Add key button is gone after save', await p2.locator('[data-testid=agent-add-key]').count() === 0);
   await p2.screenshot({ path: join(OUT, 'keygate-unlocked.png') });
@@ -656,11 +656,180 @@ check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   const err = await p3.textContent('[data-testid=agent-key-error]');
   check('rejected key shows an inline error', /Grok key was rejected/.test(err ?? ''), err);
   await p3.click('[data-testid=agent-fix-key]');
-  await p3.waitForSelector('[data-testid=xai-settings]');
-  await p3.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'xai-key-input');
+  await p3.waitForSelector('[data-testid=agent-settings]');
+  await p3.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'agent-key-input');
   const focused = await p3.evaluate(() => document.activeElement?.getAttribute('data-testid') || '');
-  check('Fix key opens settings on the key field', focused === 'xai-key-input' && await p3.locator('[data-testid=xai-settings]').isVisible(), focused);
+  check('Fix key opens settings on the key field', focused === 'agent-key-input' && await p3.locator('[data-testid=agent-settings]').isVisible(), focused);
   await ctx3.close();
+}
+
+// ── Providers: switch provider, gate unlocks, mocked responses create nodes ──
+const json = (data, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(data) });
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const toolReply = (body) => {
+  const wantsTool = !body.messages.some((m) => m.role === 'tool') && /mode=note/.test(body.messages.map((m) => m.content ?? '').join('\n'));
+  return wantsTool
+    ? { content: null, tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'create_block', arguments: JSON.stringify({ kind: 'idea', title: 'Compound habits', content: '- Tiny gains add up' }) } }] }
+    : { content: 'done' };
+};
+const noServerKeys = (route) => route.fulfill(json({ providers: { xai: false, openai: false, anthropic: false, gemini: false } }));
+const optionTexts = (pg) => pg.$$eval('[data-testid=provider-select] option', (os) => os.map((o) => o.textContent.replace(' ✓', '').trim()));
+
+{
+  const ctx4 = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const p4 = await ctx4.newPage();
+  const chatCalls = [];
+  const modelCalls = [];
+  await p4.route('**/api/agent/status', noServerKeys);
+  await p4.route('**/api/agent/models', (route) => { modelCalls.push(route.request().headers()); return route.fulfill(json({ models: ['gpt-4.1', 'gpt-4o-mini', 'o3-mini'] })); });
+  await p4.route('**/api/agent/chat', (route) => {
+    const body = JSON.parse(route.request().postData());
+    chatCalls.push({ headers: route.request().headers(), body });
+    if (!body.tools && /single word OK/.test(JSON.stringify(body.messages))) return route.fulfill(json({ content: 'OK' }));
+    return route.fulfill(json(toolReply(body)));
+  });
+  await p4.goto(URL);
+  await p4.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await p4.waitForSelector('[data-testid=agent-add-key]');
+  check('providers: locked on a fresh browser', await p4.locator('[data-testid=agent-input]').isDisabled());
+
+  await p4.click('[data-testid=agent-add-key]');
+  await p4.waitForSelector('[data-testid=provider-select]');
+  const names = await optionTexts(p4);
+  const wanted = ['xAI Grok', 'OpenAI', 'Anthropic Claude', 'Google Gemini', 'Groq', 'OpenRouter', 'Mistral', 'DeepSeek', 'Ollama (local)', 'LM Studio (local)', 'Custom (OpenAI-compatible)'];
+  check('settings lists every provider', wanted.every((w) => names.includes(w)) && names.length === wanted.length, names.join(', '));
+
+  const placeholderFor = async (id) => { await p4.selectOption('[data-testid=provider-select]', id); return p4.getAttribute('[data-testid=agent-key-input]', 'placeholder'); };
+  const phs = { anthropic: await placeholderFor('anthropic'), gemini: await placeholderFor('gemini'), groq: await placeholderFor('groq'), openai: await placeholderFor('openai') };
+  check('switching provider changes the key field (per-provider placeholders)', /sk-ant/.test(phs.anthropic) && /AIza/.test(phs.gemini) && /gsk_/.test(phs.groq) && /^sk-/.test(phs.openai), JSON.stringify(phs));
+  check('model field follows the provider default', (await p4.inputValue('[data-testid=agent-model-input]')) === 'gpt-4.1-mini');
+
+  await p4.fill('[data-testid=agent-key-input]', 'sk-test-openai-key');
+  await p4.click('[data-testid=fetch-models]');
+  await p4.waitForFunction(() => /3 models/.test(document.querySelector('[data-testid=agent-settings-msg]')?.textContent ?? ''));
+  const opts = await p4.$$eval('#agent-model-options option', (os) => os.map((o) => o.value));
+  check('model picker is filled from the provider /models list (via the proxy, key forwarded per request)', opts.includes('o3-mini') && opts.includes('gpt-4o-mini') && modelCalls[0]?.['x-api-key'] === 'sk-test-openai-key', opts.join(','));
+  await p4.fill('[data-testid=agent-model-input]', 'gpt-4o-mini');
+  await p4.click('[data-testid=test-connection]');
+  await p4.waitForFunction(() => /Connected to OpenAI/.test(document.querySelector('[data-testid=agent-settings-msg]')?.textContent ?? ''));
+  const testCall = chatCalls.at(-1);
+  check('Test connection calls the proxy with provider, model and key', testCall.body.provider === 'openai' && testCall.body.model === 'gpt-4o-mini' && testCall.headers['x-api-key'] === 'sk-test-openai-key', JSON.stringify({ p: testCall.body.provider, m: testCall.body.model }));
+
+  await p4.click('[data-testid=agent-save]');
+  await p4.waitForSelector('[data-testid=agent-settings]', { state: 'hidden' });
+  check('saving an OpenAI key unlocks the input', await p4.locator('[data-testid=agent-input]').isEnabled() && (await p4.locator('[data-testid=agent-add-key]').count()) === 0);
+  await p4.screenshot({ path: join(OUT, 'providers-unlocked.png') });
+
+  const before = Object.keys((await p4.evaluate(() => window.__canvasgpt.canvas.getState().blocks))).length;
+  chatCalls.length = 0;
+  await p4.fill('[data-testid=agent-input]', 'Habits are the compound interest of self-improvement');
+  await p4.press('[data-testid=agent-input]', 'Enter');
+  await p4.waitForFunction(() => !document.querySelector('[data-testid=agent-busy]'));
+  await p4.waitForTimeout(250);
+  const after = await p4.evaluate(() => Object.values(window.__canvasgpt.canvas.getState().blocks).map((b) => ({ kind: b.meta?.kind, c: b.content })));
+  check('a mocked OpenAI response creates a node on the canvas', after.length > before && after.some((b) => b.kind === 'idea' && /Tiny gains/.test(b.c)), JSON.stringify(after.filter((b) => b.kind === 'idea')));
+  check('the agent request carried provider, tools, the user key and no server fallback', chatCalls.length >= 2 && chatCalls[0].body.provider === 'openai' && chatCalls[0].body.tools?.length > 5 && chatCalls[0].headers['x-api-key'] === 'sk-test-openai-key');
+
+  const stored = await p4.evaluate(() => ({ keys: JSON.parse(localStorage.getItem('canvasgpt_keys') || '{}'), cfg: JSON.parse(localStorage.getItem('canvasgpt_agent_config') || '{}'), legacy: localStorage.getItem('canvasgpt_xai_key') }));
+  check('key is stored per provider in canvasgpt_keys; last-used provider and model are remembered', stored.keys.openai === 'sk-test-openai-key' && stored.cfg.provider === 'openai' && stored.cfg.models.openai === 'gpt-4o-mini' && stored.legacy === null, JSON.stringify(stored.cfg));
+
+  await p4.reload();
+  await p4.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await p4.waitForSelector('[data-testid=agent-input]');
+  check('still unlocked after a reload', await p4.locator('[data-testid=agent-input]').isEnabled());
+  await p4.click('[aria-label=Settings]');
+  await p4.waitForSelector('[data-testid=provider-select]');
+  check('last-used provider and model are preselected after a reload', (await p4.inputValue('[data-testid=provider-select]')) === 'openai' && (await p4.inputValue('[data-testid=agent-model-input]')) === 'gpt-4o-mini');
+
+  // Custom OpenAI-compatible: base URL validation.
+  await p4.selectOption('[data-testid=provider-select]', 'custom');
+  const urlErr = async (v) => { await p4.fill('[data-testid=base-url-input]', v); return (await p4.locator('[data-testid=base-url-error]').textContent().catch(() => '')) || ''; };
+  const e0 = await urlErr('');
+  const e1 = await urlErr('http://example.com/v1');
+  const e2 = await urlErr('https://169.254.169.254/v1');
+  const e3 = await urlErr('https://10.0.0.5/v1');
+  const e4 = await urlErr('https://llm.example.com/v1');
+  const e5 = await urlErr('http://localhost:8000/v1');
+  check('custom base URL validates (required, https, no private/internal hosts, localhost allowed)', /Enter the base URL/.test(e0) && /https/.test(e1) && /Private/.test(e2) && /Private/.test(e3) && e4 === '' && e5 === '', JSON.stringify([e0, e1, e2, e3, e4, e5]));
+  await p4.fill('[data-testid=base-url-input]', 'https://llm.example.com/v1');
+  await p4.click('[data-testid=agent-save]');
+  await p4.waitForSelector('[data-testid=agent-settings-msg]');
+  check('custom provider needs a model id before it can be saved', /model id/.test(await p4.textContent('[data-testid=agent-settings-msg]')));
+  await p4.fill('[data-testid=agent-model-input]', 'my-model');
+  await p4.click('[data-testid=agent-save]');
+  await p4.waitForSelector('[data-testid=agent-settings]', { state: 'hidden' });
+  const cfg2 = await p4.evaluate(() => JSON.parse(localStorage.getItem('canvasgpt_agent_config')));
+  check('custom base URL and model are saved and the provider is remembered', cfg2.provider === 'custom' && cfg2.baseUrls.custom === 'https://llm.example.com/v1' && cfg2.models.custom === 'my-model');
+  await ctx4.close();
+}
+
+// ── Providers: a bad key from any provider shows "<Provider> key was rejected" ──
+{
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await ctx.addInitScript(() => { localStorage.setItem('canvasgpt_keys', JSON.stringify({ anthropic: 'sk-ant-bad' })); localStorage.setItem('canvasgpt_agent_config', JSON.stringify({ provider: 'anthropic', models: {}, baseUrls: {}, promptMode: {} })); });
+  const pg = await ctx.newPage();
+  await pg.route('**/api/agent/status', noServerKeys);
+  await pg.route('**/api/agent/chat', (route) => route.fulfill(json({ error: { message: 'invalid x-api-key', code: 'auth', status: 401, provider: 'anthropic' } }, 401)));
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.fill('[data-testid=agent-input]', 'Habits are the compound interest of self-improvement');
+  await pg.press('[data-testid=agent-input]', 'Enter');
+  await pg.waitForSelector('[data-testid=agent-key-error]', { timeout: 10000 });
+  check('a rejected Claude key names the provider and offers Fix key', /Claude key was rejected/.test(await pg.textContent('[data-testid=agent-key-error]')));
+  await ctx.close();
+}
+
+// ── Providers: Ollama is reached directly from the browser; the gate needs it reachable ──
+{
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const pg = await ctx.newPage();
+  const seen = { direct: [], proxied: 0 };
+  await pg.route('**/api/agent/status', noServerKeys);
+  await pg.route('**/api/agent/chat', (route) => { seen.proxied++; return route.fulfill(json({ content: 'proxy' })); });
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.click('[data-testid=agent-add-key]');
+  await pg.selectOption('[data-testid=provider-select]', 'ollama');
+  check('Ollama has no key field and a localhost base URL', (await pg.locator('[data-testid=agent-key-input]').count()) === 0 && (await pg.inputValue('[data-testid=base-url-input]')) === 'http://localhost:11434/v1');
+  await pg.fill('[data-testid=agent-model-input]', 'llama3.1');
+  await pg.click('[data-testid=agent-save]');
+  await pg.waitForSelector('[data-testid=agent-settings]', { state: 'hidden' });
+  await pg.waitForTimeout(800);
+  check('Ollama counts only if reachable: nothing listening keeps the input locked', await pg.locator('[data-testid=agent-input]').isDisabled());
+  await pg.route('http://localhost:11434/**', (route) => {
+    const req = route.request();
+    seen.direct.push({ method: req.method(), url: req.url(), auth: req.headers().authorization });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (req.url().endsWith('/models')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ data: [{ id: 'llama3.1' }] }) });
+    const body = JSON.parse(req.postData());
+    const r = toolReply(body);
+    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: r.tool_calls ? { content: null, tool_calls: r.tool_calls } : { content: r.content } }] }) });
+  });
+  await pg.reload();
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await pg.waitForFunction(() => !document.querySelector('[data-testid=agent-input]').disabled, null, { timeout: 8000 });
+  check('a reachable Ollama unlocks the input', await pg.locator('[data-testid=agent-input]').isEnabled());
+  const before = Object.keys(await pg.evaluate(() => window.__canvasgpt.canvas.getState().blocks)).length;
+  await pg.fill('[data-testid=agent-input]', 'Habits are the compound interest of self-improvement');
+  await pg.press('[data-testid=agent-input]', 'Enter');
+  await pg.waitForFunction(() => !document.querySelector('[data-testid=agent-busy]'));
+  await pg.waitForTimeout(250);
+  const n = Object.keys(await pg.evaluate(() => window.__canvasgpt.canvas.getState().blocks)).length;
+  check('a mocked Ollama response creates a node, called directly (no proxy, no key)', n > before && seen.proxied === 0 && seen.direct.some((d) => d.url === 'http://localhost:11434/v1/chat/completions' && !d.auth), JSON.stringify({ n, before, proxied: seen.proxied }));
+  await ctx.close();
+}
+
+// ── Migration: the old canvasgpt_xai_key / canvasgpt_xai_model move into canvasgpt_keys ──
+{
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('canvasgpt_xai_key', 'xai-legacy-key'); localStorage.setItem('canvasgpt_xai_model', 'grok-3'); } });
+  const pg = await ctx.newPage();
+  await pg.route('**/api/agent/status', noServerKeys);
+  await pg.goto(URL);
+  await pg.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  const m = await pg.evaluate(() => ({ legacyKey: localStorage.getItem('canvasgpt_xai_key'), legacyModel: localStorage.getItem('canvasgpt_xai_model'), keys: JSON.parse(localStorage.getItem('canvasgpt_keys') || '{}'), cfg: JSON.parse(localStorage.getItem('canvasgpt_agent_config') || '{}'), enabled: !document.querySelector('[data-testid=agent-input]').disabled }));
+  check('legacy xAI key and model are migrated, then removed', m.legacyKey === null && m.legacyModel === null && m.keys.xai === 'xai-legacy-key' && m.cfg.provider === 'xai' && m.cfg.models.xai === 'grok-3' && m.enabled, JSON.stringify(m));
+  await ctx.close();
 }
 
 await browser.close();
