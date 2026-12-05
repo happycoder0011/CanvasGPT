@@ -380,7 +380,103 @@ await page.waitForTimeout(500);
     JSON.stringify(afterReload));
 }
 
+// ── 9. Collapse / expand ──
+{
+  await page.evaluate(async () => {
+    const w = window.__canvasgpt.workspace.getState();
+    w.setSidebarOpen(false);
+    await w.createCanvas(null, 'Collapse Test');
+    const s = window.__canvasgpt.canvas.getState();
+    s.resetCanvas();
+    s.setViewport({ x: 0, y: 0, zoom: 1 });
+    const a = s.addBlock('text', { x: 80, y: 120 }, 'Stay open for reading', { size: { width: 260, height: 160 } });
+    const b = s.addBlock('note', { x: 400, y: 120 }, 'Collapse me please', { size: { width: 260, height: 160 }, meta: { kind: 'idea', title: 'A useful idea' } });
+    s.selectBlock(b);
+  });
+  await page.waitForTimeout(200);
+  const info = await page.evaluate(() => {
+    const s = window.__canvasgpt.canvas.getState();
+    const note = Object.values(s.blocks).find((b) => b.content.includes('Collapse me'));
+    const open = Object.values(s.blocks).find((b) => b.content.includes('Stay open'));
+    return {
+      noteId: note.id, openId: open.id, n: Object.keys(s.blocks).length,
+      x: note.position.x, y: note.position.y, w: note.size.width, h: note.size.height,
+    };
+  });
+  const noteEl = page.locator(`[data-block-id="${info.noteId}"]`);
+  const openEl = page.locator(`[data-block-id="${info.openId}"]`);
+  await noteEl.hover();
+  const beforeBox = await noteEl.boundingBox();
+  await noteEl.locator('[data-collapse-toggle]').click();
+  await page.waitForTimeout(150);
+  const collapsedState = await page.evaluate((id) => {
+    const b = window.__canvasgpt.canvas.getState().blocks[id];
+    return { collapsed: b.collapsed, x: b.position.x, y: b.position.y, w: b.size.width, h: b.size.height };
+  }, info.noteId);
+  const afterBox = await noteEl.boundingBox();
+  check('toggle collapses the block: stored size kept, visual height shrinks, x/y/width unchanged',
+    collapsedState.collapsed === true
+      && collapsedState.w === info.w && collapsedState.h === info.h
+      && collapsedState.x === info.x && collapsedState.y === info.y
+      && afterBox && beforeBox && afterBox.height < beforeBox.height - 40
+      && Math.abs(afterBox.width - beforeBox.width) <= 2
+      && Math.abs(afterBox.x - beforeBox.x) <= 2
+      && Math.abs(afterBox.y - beforeBox.y) <= 2,
+    JSON.stringify({ collapsedState, beforeBox, afterBox }));
+  const openBox = await openEl.boundingBox();
+  check('the other block stays expanded',
+    openBox && Math.abs(openBox.height - 160) <= 4,
+    JSON.stringify(openBox));
+  await page.evaluate(() => window.__canvasgpt.canvas.getState().deselectAll());
+  await openEl.click({ position: { x: 40, y: 8 } });
+  await noteEl.hover();
+  await shot(page, '09-collapse');
+
+  await noteEl.locator('[data-collapse-toggle]').click();
+  await page.waitForTimeout(150);
+  const expanded = await page.evaluate((id) => {
+    const b = window.__canvasgpt.canvas.getState().blocks[id];
+    const el = document.querySelector(`[data-block-id="${id}"]`);
+    const r = el.getBoundingClientRect();
+    return { collapsed: !!b.collapsed, w: b.size.width, h: b.size.height, vh: r.height, vw: r.width };
+  }, info.noteId);
+  check('expand restores the exact stored size',
+    expanded.collapsed === false && expanded.w === info.w && expanded.h === info.h && Math.abs(expanded.vh - info.h) <= 2,
+    JSON.stringify(expanded));
+
+  // Collapse again, make sure it survives a reload, then expand.
+  await noteEl.locator('[data-collapse-toggle]').click();
+  await page.waitForTimeout(150);
+  const nBefore = await blockCount();
+  await page.evaluate(async () => { await window.__canvasgpt.workspace.getState().flush(); });
+  await page.reload();
+  await page.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await page.waitForTimeout(300);
+  const afterReload = await page.evaluate((id) => {
+    const s = window.__canvasgpt.canvas.getState();
+    const b = s.blocks[id];
+    const el = document.querySelector(`[data-block-id="${id}"]`);
+    const r = el && el.getBoundingClientRect();
+    return b ? { collapsed: b.collapsed, w: b.size.width, h: b.size.height, n: Object.keys(s.blocks).length, vh: r && r.height } : null;
+  }, info.noteId);
+  check('collapsed state and stored size survive a reload, with no extra blocks',
+    afterReload && afterReload.collapsed === true && afterReload.w === info.w && afterReload.h === info.h
+      && afterReload.n === nBefore && afterReload.vh && afterReload.vh < info.h - 40,
+    JSON.stringify(afterReload));
+  await page.locator(`[data-block-id="${info.noteId}"] [data-collapse-toggle]`).click();
+  await page.waitForTimeout(150);
+  const restored = await page.evaluate((id) => {
+    const b = window.__canvasgpt.canvas.getState().blocks[id];
+    const r = document.querySelector(`[data-block-id="${id}"]`).getBoundingClientRect();
+    return { collapsed: !!b.collapsed, h: b.size.height, vh: r.height };
+  }, info.noteId);
+  check('expand after reload restores the original height',
+    restored.collapsed === false && restored.h === info.h && Math.abs(restored.vh - info.h) <= 2,
+    JSON.stringify(restored));
+}
+
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
 await browser.close();
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));
 const failed = results.filter((r) => !r.ok);
