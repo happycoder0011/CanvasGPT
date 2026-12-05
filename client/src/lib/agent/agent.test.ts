@@ -86,6 +86,7 @@ describe('pipeline (offline rules)', () => {
   it('detects modes', () => {
     expect(detectMode('Chapter 3').mode).toBe('chapter');
     expect(detectMode('Chapter 1: The Boy Who Lived').mode).toBe('chapter');
+    expect(detectMode('Chapter 3: How to Build Better Habits in 4 Simple Steps').mode).toBe('chapter');
     expect(detectMode('Ch 2: Identity-based habits start with who you want to become').mode).toBe('note');
     expect(detectMode('Book: Atomic Habits by James Clear').mode).toBe('book');
     expect(detectMode('/tidy').mode).toBe('command');

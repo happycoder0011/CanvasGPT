@@ -87,6 +87,7 @@ export function classifyNote(text: string): Classification {
 /** Title for an atomic node: first sentence/clause, trimmed to ~60 chars. */
 export function deriveTitle(text: string, max = 60): string {
   const clean = text.replace(/^\s*(takeaway|lesson|action|todo|q|question|def(inition)?|example|e\.g\.|quote)\s*[:\-]\s*/i, '')
+    .replace(/^\s*(e\.g\.|eg|i\.e\.|for example|for instance),?\s+/i, '')
     .replace(/^["“'‘«]+|["”’»]+$/g, '').trim();
   const first = clean.split(/(?<=[.!?])\s|\n|[:;—–]\s/)[0] ?? clean;
   const t = first.trim();

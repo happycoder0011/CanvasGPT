@@ -37,6 +37,18 @@ export interface ProcessResult {
 const COMMAND_VERBS = /^(summari[sz]e|reorgani[sz]e|organi[sz]e|tidy|layout|lay out|arrange|clean ?up|connect|link|merge|delete|remove|move|rename|group|cluster|explain|answer|list|find|show|focus|go to|undo|split|recap|compare)\b/i;
 const BOOK_RE = /^\s*(?:book|reading|now reading|title)\s*[:\-–—]\s*(.+?)(?:\s+(?:by|—|–|-)\s+(.+?))?\s*$/i;
 
+/** "The Boy Who Lived", "How to Build Better Habits in 4 Simple Steps": short, or Title Case, not a sentence. */
+export function looksLikeTitle(s: string): boolean {
+  const t = s.trim();
+  if (!t || /[.!"”]$/.test(t)) return false;
+  const words = t.split(/\s+/);
+  if (words.length <= 6 && !/\?$/.test(t)) return true;
+  if (words.length > 14) return false;
+  const significant = words.filter((w) => w.replace(/[^\p{L}]/gu, '').length > 3);
+  const capped = significant.filter((w) => /^\p{Lu}/u.test(w));
+  return significant.length > 0 && capped.length / significant.length >= 0.6;
+}
+
 /**
  * Notes are the default. Commands are explicit: a leading "/" or "@", a leading
  * "?" (a question for the agent, answered on the canvas), or an imperative verb
@@ -50,7 +62,7 @@ export function detectMode(raw: string): { mode: InputMode; text: string } {
   if (BOOK_RE.test(text)) return { mode: 'book', text };
   const marker = parseChapterMarker(text);
   // "Chapter 1" or "Chapter 1: The Boy Who Lived" (a short title, not a sentence) is a chapter marker.
-  if (marker && (!marker.rest || (marker.rest.split(/\s+/).length <= 6 && !/[.?!"”]$/.test(marker.rest)))) return { mode: 'chapter', text };
+  if (marker && (!marker.rest || looksLikeTitle(marker.rest))) return { mode: 'chapter', text };
   if (COMMAND_VERBS.test(text)) return { mode: 'command', text };
   return { mode: 'note', text };
 }

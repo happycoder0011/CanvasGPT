@@ -25,6 +25,7 @@ describe('heuristics', () => {
   it('derives short titles', () => {
     expect(deriveTitle('Takeaway: do one thing. Then more.')).toBe('do one thing.');
     expect(deriveTitle('x'.repeat(100)).length).toBeLessThanOrEqual(60);
+    expect(deriveTitle('e.g. British Cycling improved every tiny thing')).toBe('British Cycling improved every tiny thing');
   });
 });
 
