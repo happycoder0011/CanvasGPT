@@ -6,6 +6,7 @@ import { ApiKeyModal } from '@/components/toolbar/ApiKeyModal';
 import { AgentInputBar } from '@/components/agent/AgentInputBar';
 import { ImportDialog } from '@/components/io/ImportDialog';
 import { Sidebar } from '@/components/sidebar/Sidebar';
+import { RetentionBanner } from '@/components/canvas/RetentionBanner';
 import { QuickSwitcher } from '@/components/sidebar/QuickSwitcher';
 import { beginImport } from '@/lib/io/importExport';
 import { useKeyboard } from '@/hooks/useKeyboard';
@@ -69,6 +70,7 @@ export default function App() {
       }}
     >
       <Sidebar />
+      <RetentionBanner />
       <Toolbar />
       <Canvas />
       <Inspector />

@@ -28,6 +28,9 @@ interface UIState {
   lastUserInteraction: number;
   pendingImport: PendingImport | null;
   switcherOpen: boolean;
+  /** Canvas ids whose retention banner was dismissed (or exported) this session. */
+  retentionDismissed: Record<string, true>;
+  dismissRetention: (canvasId: string) => void;
   setSwitcherOpen: (open: boolean) => void;
   setPendingImport: (p: PendingImport | null) => void;
   markInteraction: () => void;
@@ -43,6 +46,16 @@ interface UIState {
 
 let toastSeq = 1;
 
+const DISMISSED_KEY = 'canvasgpt-retention-dismissed';
+function loadDismissed(): Record<string, true> {
+  try {
+    const ids = JSON.parse(sessionStorage.getItem(DISMISSED_KEY) ?? '[]') as string[];
+    return Object.fromEntries(ids.map((id) => [id, true as const]));
+  } catch {
+    return {};
+  }
+}
+
 export const useUIStore = create<UIState>((set, get) => ({
   linkDrag: null,
   picker: null,
@@ -52,6 +65,12 @@ export const useUIStore = create<UIState>((set, get) => ({
   lastUserInteraction: 0,
   pendingImport: null,
   switcherOpen: false,
+  retentionDismissed: loadDismissed(),
+  dismissRetention: (id) => {
+    const next = { ...get().retentionDismissed, [id]: true as const };
+    try { sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(Object.keys(next))); } catch { /* private mode */ }
+    set({ retentionDismissed: next });
+  },
   setSwitcherOpen: (open) => set({ switcherOpen: open }),
   setPendingImport: (p) => set({ pendingImport: p }),
   markInteraction: () => set({ lastUserInteraction: Date.now() }),

@@ -103,7 +103,12 @@ The agent always works on the open canvas. Switching waits for any agent turn in
 
 Each canvas is stored separately in **IndexedDB** under `canvas:<id>`, with a small index of the tree, names, timestamps and the last-opened canvas (`canvasgpt-workspace`). On first load, an older single-canvas save is moved into **My Canvas** without losing anything. API keys and settings stay in `localStorage` and are never exported.
 
-Retention is **per canvas**, measured from that canvas's last content edit (`lastActive`). At startup, canvases inactive for longer than `CANVAS_STATE_TTL_MS` (`client/src/lib/persistence.ts`) are removed, and a toast lists them. The canvas being opened is never removed. See [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md#6-local-storage-layout-for-reference) for the storage layout.
+### Retention
+
+* Each canvas is deleted after **30 days without content edits** (`CANVAS_STATE_TTL_MS` in `client/src/lib/persistence.ts`).
+* When you open a canvas with **5 days or fewer** left (`CANVAS_EXPIRY_WARNING_MS`), a slim banner says *"This canvas will be deleted in N days. Download it to keep a copy."* with an inline **Download (.canvasgpt.json)** button. Dismissing it or exporting the canvas hides it for the rest of the browser session. Canvases inside the warning window also show a small `Nd` badge in the sidebar.
+* **What counts as activity:** only content changes (adding, editing, moving or deleting blocks and links, agent changes, imports). Opening a canvas, panning, zooming, selecting and exporting do **not** refresh `lastActive`. This was a deliberate choice: if opening counted, every visit would silently reset the clock and the warning would describe how recently you looked, not how long the data has been untouched. Because opening doesn't touch `lastActive`, the banner is always computed from the pre-open value. Any edit pushes expiry back to 30 days and the banner disappears.
+* **Deletion:** at startup, expired canvases are removed, except the canvas being opened, which is never deleted from under you (its banner says it has expired). A toast names whatever was removed, so nothing disappears silently. Empty folders are kept. See [docs/CANVAS_FILE_FORMAT.md](docs/CANVAS_FILE_FORMAT.md#6-local-storage-layout-for-reference) for the storage layout.
 
 ## Project Structure
 

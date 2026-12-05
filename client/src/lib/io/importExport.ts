@@ -19,7 +19,13 @@ export function exportCanvas(opts: { selectionOnly?: boolean; store?: Store; dow
   if (opts.selectionOnly && !selection?.length) return { ok: false as const, error: 'Nothing selected to export' };
   const file = buildCanvasFile(s, { selection, name: opts.name });
   const filename = defaultFilename(s.book.title || opts.name, opts.selectionOnly ? 'selection' : '');
-  if (opts.download !== false) downloadText(serializeFile(file), filename);
+  if (opts.download !== false) {
+    downloadText(serializeFile(file), filename);
+    // Exporting the whole canvas satisfies the retention warning for this session.
+    if (!opts.selectionOnly && ws.activeId) {
+      useUIStore.getState().dismissRetention(ws.activeId);
+    }
+  }
   return { ok: true as const, file, filename };
 }
 

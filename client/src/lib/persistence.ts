@@ -4,12 +4,32 @@ import type { Block, BookState, CanvasViewport, Connection } from '@/types';
 /** IndexedDB key for the saved canvas. */
 export const CANVAS_PERSIST_KEY = 'canvasgpt-canvas-state';
 
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * How long a stored canvas is kept without activity before it is cleared.
- * "Activity" includes editing blocks or links, changing the viewport, and
- * bringing the tab back to the foreground. Override by changing this constant.
+ * Retention: a canvas is deleted after this long without *content* activity
+ * (adding/editing/deleting blocks or links, agent changes, imports). Opening,
+ * panning, zooming, selecting and exporting do NOT count, so the expiry warning
+ * reflects real inactivity. Change this constant to adjust it.
  */
-export const CANVAS_STATE_TTL_MS = 24 * 60 * 60 * 1000;
+export const CANVAS_STATE_TTL_MS = 30 * DAY_MS;
+
+/** Show the "will be deleted in N days" banner when this much time (or less) is left. */
+export const CANVAS_EXPIRY_WARNING_MS = 5 * DAY_MS;
+
+/** Whole days left before expiry (ceil; ≤ 0 means expired). */
+export function daysUntilExpiry(lastActive: number, now = Date.now(), ttlMs = CANVAS_STATE_TTL_MS): number {
+  if (!Number.isFinite(lastActive) || lastActive <= 0) return 0;
+  return Math.ceil((lastActive + ttlMs - now) / DAY_MS);
+}
+
+/** True when the canvas is within the warning window (including already expired). */
+export function shouldWarnExpiry(
+  lastActive: number, now = Date.now(), ttlMs = CANVAS_STATE_TTL_MS, warnMs = CANVAS_EXPIRY_WARNING_MS,
+): boolean {
+  if (!Number.isFinite(lastActive) || lastActive <= 0) return false;
+  return lastActive + ttlMs - now <= warnMs;
+}
 
 export const CANVAS_STATE_VERSION = 1;
 
