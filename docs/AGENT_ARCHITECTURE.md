@@ -31,7 +31,9 @@ processInput()  lib/agent/pipeline.ts
   ├─ deterministic paths (no LLM): "Book: T by A", "Chapter 3"
   ├─ hints: classifyNote (lib/notes/heuristics.ts), lexicalMatches/findDuplicate (lib/notes/merge.ts)
   ├─ runAgent()  lib/agent/loop.ts ── LLMClient
-  │       │                           ├─ createXaiLLM → /api/agent/chat → api.x.ai/v1/chat/completions
+  │       │                           ├─ createProviderLLM (lib/agent/providerClient.ts)
+  │       │                           │    ├─ cloud providers → /api/agent/chat → provider API
+  │       │                           │    └─ Ollama / LM Studio / localhost custom → browser-direct
   │       │                           ├─ createOfflineLLM (rules; same tool path; only after opt-in, or on non-auth errors)
   │       │                           └─ test mocks / window.__canvasgptLLM (Playwright)
   │       └─ executeTool()  lib/agent/tools.ts (zod-validated) ─► useCanvasStore actions
@@ -39,10 +41,16 @@ processInput()  lib/agent/pipeline.ts
   └─ incremental layout (store.autoLayout on the book tree when structure changed)
 ```
 
-* **Proxy**: `functions/api/agent/chat.ts` (Cloudflare Pages Function) and `server/src/routes/agent.routes.ts` (Express, local dev) are thin forwarders. They take the key from the `X-API-Key` header (in-app settings, `localStorage` only) or from the server env var `XAI_API_KEY`. They validate the model name, message count and tool count, and never log the key.
-* **Key gate**: `lib/agent/provider.ts` (`hasConfiguredProvider`, `useAgentReady`) is the single check the input bar uses. A key counts if `localStorage canvasgpt_xai_key` is non-empty, or if a one-shot probe of `/api/agent/chat` (no browser key, empty body) returns 400 or 2xx — that means the proxy has `XAI_API_KEY`. 401/403, 404, 5xx and network errors leave the bar locked. Saving a key unlocks immediately; removing it re-locks it (unless offline mode is on, or a server key was found). The store also listens for `storage` events so another tab's save or remove is picked up. This check is deliberately a small façade so later providers (OpenAI, Anthropic, Gemini, …) can be added in one place.
+* **Providers** (`lib/providers/registry.ts`): xAI Grok, OpenAI, Anthropic Claude, Google Gemini, Groq, OpenRouter, Mistral, DeepSeek, Ollama, LM Studio and Custom OpenAI-compatible. The loop still speaks one OpenAI-shaped `LLMClient` (`{messages, tools} → {content, tool_calls}`) with the same prompts for every provider. `lib/providers/adapters.ts` translates that to and from each wire format (OpenAI-compatible chat/completions, Anthropic Messages, Gemini generateContent). The same runtime-agnostic core (`adapters`, `security`, `proxy`) is used by the browser (local models), the Pages Function and the Express dev server, so there is one implementation to test.
+* **Proxy**: `functions/api/agent/{chat,models,status}.ts` (Cloudflare Pages Functions) and `server/src/routes/agent.routes.ts` (Express, dev) are thin wrappers over `handleAgent()` in `lib/providers/proxy.ts`. `POST /api/agent/chat` takes `{provider, baseUrl?, model, messages, tools?, schema?}` and the key from the `X-API-Key` header, forwarded per request and never stored or logged (it is also scrubbed from error text). `POST /api/agent/models` lists a provider's models (avoids browser CORS). `GET /api/agent/status` returns `{providers: {id: boolean}}`, which providers have a server-side env key, and never the key.
+* **Server env fallbacks**: if no browser key is sent, the proxy uses `XAI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`. `GEMINI_API_KEY` is used only when `AGENT_ALLOW_SHARED_GEMINI=1`, because that variable is often already the shared key for inline AI and should not silently become the agent's.
+* **Security / SSRF**: provider hosts come from an allowlist; only the Custom provider takes a URL. The server accepts https only and rejects credentials, query strings, fragments, single-label hosts, `.local` / `.internal` / `.lan`, and private, loopback, link-local, CGNAT and metadata addresses, including decimal/hex IPv4 forms and IPv4-mapped, NAT64 and 6to4 IPv6. Upstream requests use `redirect: 'manual'` (a 3xx is an error), a 55 s timeout, a body size cap, and model ids restricted to `[\w.:/@+-]` without `..`. DNS rebinding cannot be checked inside Workers (no resolver access); mitigated by https-only plus a literal-address check. In the browser, http is allowed only to loopback (localhost, 127.x, ::1), which is how Ollama and LM Studio are reached, with the user's own key never leaving the machine.
+* **Structured output**: each adapter uses the provider's native mechanism: OpenAI-compatible `tools` (plus `json_schema` / `json_object` for schema requests where supported), Anthropic `tool_use` (a forced tool for schemas), Gemini `functionDeclarations` and `responseSchema`. Where tools are not supported (the server answers `tools_unsupported`, or "JSON in prompt" is ticked in Settings), `lib/agent/promptTools.ts` falls back to a JSON envelope `{content, tool_calls:[{name, arguments}]}` described in the prompt, validated with zod against the tool list, with one repair retry (`invalid_output`, 422). The choice is remembered per provider and model for the session.
+* **Errors**: every provider's errors are normalised to `{error: {message, code, status, retryAfter?}}` with `code` one of `auth`, `rate_limit`, `bad_request`, `tools_unsupported`, `model_not_found`, `billing`, `blocked`, `upstream`, `network`, `timeout`, `invalid_output`. 401/403 → `auth` (feeds the Fix key state, never retried offline). 429 and 503 are retried with exponential backoff honouring `Retry-After` (three attempts); anything else surfaces immediately.
+* **Settings and storage** (`components/toolbar/AgentProviderSettings.tsx`, `stores/settings.store.ts`): provider dropdown, per-provider key (`canvasgpt_keys`, JSON), model picker (live `/models` list or curated defaults plus free text), base URL for Custom / local, prompt-mode toggle, **Test connection**. `canvasgpt_agent_config` holds the last-used provider, models, base URLs and prompt-mode flags, and never a secret. On load, `canvasgpt_xai_key` / `canvasgpt_xai_model` are moved into the new format and deleted.
+* **Key gate**: `lib/agent/provider.ts` (`hasConfiguredProvider`, `useAgentReady`) is the single check the input bar uses. It is true when any provider is configured: a non-empty browser key, a server env key reported by `/api/agent/status`, a reachable Ollama or LM Studio (probed at `/models` only while one is selected), or a Custom provider with a base URL and model. The active provider is the last-used one if configured, else the first configured one. 401/403 leave a "key rejected" state for that provider. Saving a key unlocks immediately; removing it re-locks (unless offline mode is on). The store also listens for `storage` events so another tab's change is picked up.
 * **Offline opt-in**: offline rules are off by default. "continue without AI" sets `canvasgpt_offline_ok`. The bar then shows an *Offline mode* badge and a link to add a key. Toolbar, manual blocks and everything except the agent input stay usable without a key.
-* **Rejected key**: a 401 or 403 from the proxy is not retried offline. The bar shows "Grok key was rejected" with a **Fix key** button that opens Settings on the key field.
+* **Rejected key**: a 401 or 403 from the proxy is not retried offline. The bar shows "<Provider> key was rejected" (for example "Claude key was rejected") with a **Fix key** button that opens Settings on that key field.
 * **Undo**: each input pushes one snapshot first, so the toolbar Undo (or Cmd+Shift+Z) reverts one whole agent turn.
 
 ## 3. Agent loop
@@ -51,7 +59,7 @@ processInput()  lib/agent/pipeline.ts
 2. Call the model with `TOOL_DEFS` and `tool_choice:"auto"`, at temperature 0.2.
 3. Run each returned tool call in order. Each result (`{ok:true,…}` or `{ok:false,error,hint}`) goes back as a `tool` message.
 4. Repeat until the model answers without tool calls. The caps are `maxSteps` = 8 and three consecutive all-failing rounds.
-5. If the HTTP call itself fails with a non-auth error (network, 429, 5xx), the same turn re-runs with the offline rules engine. The toast then says `(offline: <reason>)`. A 401 or 403 is not retried offline; the input bar shows "Grok key was rejected" instead.
+5. If the HTTP call itself fails with a non-auth error (network, 429, 5xx), the same turn re-runs with the offline rules engine. The toast then says `(offline: <reason>)`. A 401 or 403 is not retried offline; the input bar shows "<Provider> key was rejected" instead.
 
 ## 4. Tool schema
 
@@ -89,7 +97,7 @@ Mic button → `useDictation`: continuous recognition shows interim and buffered
 Dictation is treated as a capture of *relations and ideas*, not a transcript (`lib/agent/distill.ts`).
 
 * **Contract:** a title of at most 6 words, and 1–3 markdown bullets totalling at most 25 words. Fillers, hedges and spoken fluff ("so basically", "umm", "you know") are dropped. `validateDistilledNote` checks a `create_block` payload against this contract; quotes are exempt from the body cap so their wording stays verbatim.
-* **Grok:** the system prompt tells the model to distill first, put effort into classification and typed edges (supports, contradicts, example-of, causes, leads-to, contains/part-of, defines, …), pass the raw dictation as `source`, merge restatements with `update_block` (append a bullet), and split a multi-idea dictation into 2–4 linked nodes.
+* **All providers (Grok, GPT, Claude, Gemini, …):** the system prompt tells the model to distill first, put effort into classification and typed edges (supports, contradicts, example-of, causes, leads-to, contains/part-of, defines, …), pass the raw dictation as `source`, merge restatements with `update_block` (append a bullet), and split a multi-idea dictation into 2–4 linked nodes.
 * **Offline:** `createOfflineLLM` runs the same `distillInput` helper (strip fillers, keep the key sentence or clauses, truncate, split long rambles) and then the same tools, so a node still gets a short body plus a `source` field. A small "Show original" toggle on the block reveals `source`; the PDF prints only the distilled text.
 
 ## 9. Merge and dedup logic
@@ -106,8 +114,8 @@ After every `SYNTHESIS_EVERY` (= 5) placed notes, a synthesis turn runs: chapter
 ## 11. Limits
 
 * The model only sees a compact, possibly truncated view. Very large maps (>250 nodes) rely on `find_nodes`.
-* Lexical matching misses paraphrases with no word overlap. Grok catches some of these, offline rules don't.
+* Lexical matching misses paraphrases with no word overlap. A capable model catches some of these, offline rules don't.
 * Offline mode is opt-in and can't answer questions or run free-form commands. It only classifies, places, merges, tidies and summarises.
 * Web Speech dictation needs Chrome/Edge/Safari and is cloud-backed in Chrome. Firefox has no `SpeechRecognition`, so the mic is hidden there.
-* xAI marks Chat Completions as legacy in favour of the Responses API. We use Chat Completions for OpenAI-compatible tool calling, as requested. Moving to Responses only changes the proxy and `createXaiLLM`.
+* xAI marks Chat Completions as legacy in favour of the Responses API. We use Chat Completions for OpenAI-compatible tool calling, as requested. Moving to Responses only changes the OpenAI-compatible adapter in `lib/providers/adapters.ts`. Curated default model names are best-effort; the live `/models` list is the source of truth.
 * Answers from the model's general knowledge ("summarise <book>" with no notes yet) are marked as such but are not verified.
