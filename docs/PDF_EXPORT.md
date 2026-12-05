@@ -1,41 +1,49 @@
 # PDF export
 
-The export lives in `client/src/lib/pdf/`:
+The export is a **linear study-notes handout**, not a picture of the canvas. A canvas is a map; an A4 page cannot show connections, so the PDF turns the graph into reading order and nesting instead.
+
+The code lives in `client/src/lib/pdf/`:
 
 | File | Role |
 |---|---|
-| `paginate.ts` | Pure layout. Takes nodes, edges, options and a text measurer, and returns pages of positioned boxes, arrows and references. It has no DOM and no jsPDF, so it is unit-tested in node. |
-| `render.ts` | Draws a layout with jsPDF: cards, headers, page numbers, the cover, arrows. It also provides the jsPDF text measurer and rasterises mermaid. |
-| `exportPdf.ts` | Entry point. Lazy-imports jsPDF, so it only loads when you export. |
-| `components/io/PdfExportDialog.tsx` | Dialog for scope, orientation, columns, cover, header and page numbers. |
+| `outline.ts` | Pure. Graph → document outline: sections (Overview, chapters, Other notes), summaries routed to "At a glance" or their chapter, note order, and "See also" targets. No DOM, no jsPDF. |
+| `body.ts`, `text.ts` | Pure. Turn a block's markdown into typed atoms (paragraph, bullet with depth, quote, code, table) and drop placeholders, repeated lines and repeated titles. |
+| `flow.ts` | Pure. Measures atoms with a text measurer and builds rows, then paginates them (keep-together, no stranded headings, widow/orphan control). Records an anchor for every heading and note so page numbers are known before drawing. |
+| `fonts.ts` | The type scale (H1 26, H2 17, H3 13, body 11 on a 5.5 mm line, small kickers). |
+| `render.ts` | Draws a flow with jsPDF: header, "n/N" footer, bullets, dot-leader contents, images, the optional map snapshot. Rasterises mermaid and non-Latin lines. |
+| `exportPdf.ts` | Entry point. Lazy-imports jsPDF. |
+| `components/io/PdfExportDialog.tsx` | Dialog: scope, title block, summaries, header, page numbers, map overview. |
+| `fixtures/ddia.canvasgpt.json` | A real-shaped canvas (book → chapter → notes with defines/supports/relates-to links) used by the unit tests, the e2e and the live smoke. |
+
+## Document structure
+
+One column, A4, 22 mm side margins. Title block (title, author, "Study notes · date · N notes"), then **Contents** (only for more than 8 notes or more than one chapter), **At a glance** (book-level summaries), then each chapter (H2) with its summary under a "CHAPTER SUMMARY" kicker, then its notes: a small kicker (Key idea, Definition…), an H3 title, the body, an inline image or diagram at content width, and at most one muted "See also" line. Notes that belong to no chapter go in a final "Other notes" section. Empty placeholders ("No explicit takeaway notes yet", "Reading notes start here"), repeated summary lines, and empty headings are skipped. Collapsed blocks print in full.
+
+## Ordering
+
+1. **Sections:** At a glance, Overview (notes owned by the book itself), chapters (by `meta.order`, then canvas position), Other notes.
+2. **Chapter membership:** `meta.chapterId`, else the `contains` edges (walking through plain notes), else any link, else Other notes.
+3. **Order inside a section** is a topological order over the links: the source comes first for `contains`, `defines`, `causes`, `leads-to`, `answers`, `about` and `quotes`; the target comes first for `supports`, `example-of` and `contradicts` (the claim, then its support). `relates-to` never forces an order. A constraint that would form a cycle is dropped.
+4. **Next note:** a ready note linked to the one just placed, lowest canvas position first; otherwise the ready note with the lowest canvas position (top-to-bottom, then left-to-right).
+5. **See also:** `relates-to` neighbours that are not adjacent in the final order. At most three, with real page numbers (the line's room is reserved with a widest-number placeholder during layout, so filling in numbers never moves anything). Parent/child links need no line: nesting and order already say it.
+
+The optional **Include map overview** appends one page with a scaled vector snapshot of the canvas (boxes and links), listed in the contents.
 
 ## Library choice: jsPDF
 
 | Option | Why not / why |
 |---|---|
-| `window.print()` + print CSS | Needs no dependency, but you can't control pagination (a canvas is absolutely positioned, so it would need a second DOM layout). It can't compute "see p.N" before printing, and it opens a dialog instead of downloading a file. |
-| html2canvas / html2pdf | Produces raster images: the text can't be selected or searched, the files are large and blurry when printed. Ruled out by the "selectable text" requirement. |
-| pdfmake | Has a declarative layout with automatic page breaks, but it does the layout itself. That makes it hard to know the page each node lands on before writing cross-references, and hard to place arrows. It's also about 2× the bundle size with the default fonts. |
-| @react-pdf/renderer | Same problem of an opaque layout. It's heavy (a yoga layout engine plus fontkit), and its arrows would need absolute SVG on top. |
-| **jsPDF** | Gives exact text measurement (`getTextWidth`/`splitTextToSize`), vector text that you can select and that `pdftotext` can extract, and primitive drawing for arrows. It saves directly as a download and is lazy-loaded (a ~400 KB chunk, about 130 KB gzipped, fetched only when you export). We own the layout, so page numbers for references are known before anything is drawn. |
-
-## Layout algorithm
-
-1. **Group.** `groupNodes` walks `contains`/`summarizes` structure. Each book root is followed by its chapters (and clusters), in canvas reading order (top-to-bottom, then left-to-right). Each chapter holds its notes, with the chapter summary last. Notes that belong to no chapter form a "Notes" group. Every node appears exactly once.
-2. **Measure.** Each note becomes a card: kind label, bold title, body lines (wrapped with the real font metrics), and an optional image (mermaid PNG or a canvas image).
-3. **Flow.** Cards flow down columns. A group heading plus its first card is never orphaned. A whole group moves to the next column if it fits there but not here. A card taller than the space left is split by lines, with a "(continued)" marker.
-4. **References.** After all cards are placed, every edge whose two ends are on the same page becomes an arrow (gutter routed, with its label). Every edge across pages becomes a "→ relation: Title (see p.N)" line on the source card. The line's space is reserved during layout with a `p.000` placeholder, so filling in the number never changes the layout. `contains` edges inside one group are implied by the grouping and are not drawn.
-5. **Cover.** The optional cover holds the title, author, date and the Book summary note full-width. If that summary is longer than the cover, it continues full-width on the next page, and the columns start below it.
-
-Invariants, unit-tested (including 40 random maps per run): no two boxes overlap, every box sits inside the page margins, and every node appears exactly once (split fragments are counted as one node).
+| `window.print()` + print CSS | Can't control pagination for an absolutely positioned canvas, can't know page numbers up front, and opens a dialog instead of downloading. |
+| html2canvas / html2pdf | Raster images: text can't be selected or searched, files are large and blurry in print. |
+| pdfmake / @react-pdf/renderer | Opaque layout, so the page a note lands on isn't known before writing "See also" and contents numbers; heavier bundles. |
+| **jsPDF** | Exact text measurement, vector selectable text that `pdftotext` can read, primitive drawing, a direct download, and a lazy-loaded chunk fetched only when you export. We own the layout, so page numbers are known before anything is drawn. |
 
 ## Limits
 
-- **Fonts:** jsPDF's standard fonts (Helvetica) cover only Latin-1. Typographic punctuation is mapped to ASCII. Lines that contain Hindi, emoji or other non-Latin-1 glyphs are rasterised with the browser's fonts and embedded as images, so they still appear (those lines are not selectable). Latin-1 text stays selectable.
-- **KaTeX** blocks are printed as their TeX source in a monospace style, not as typeset math.
-- **Mermaid** diagrams are rendered to PNG (SVG → canvas, with `htmlLabels: false`) at 2× scale. Mermaid's `width="100%"` is replaced with a pixel size first; leaving it in place used to make the SVG invalid, so the image never loaded. They look sharp but aren't vector, and their labels can't be selected. A diagram that fails to render falls back to its source text, and does not reserve an empty image box. Drawings use the title "Drawing" rather than the data URL.
-- Canvas images are embedded at their natural aspect ratio, shrunk to fit the column. Remote images blocked by CORS are skipped.
-- Free-form canvas positions are not kept: the PDF is a document re-layout, not a screenshot of the canvas.
-- Collapsed blocks are printed expanded: the PDF uses the full stored content (and ignores the on-canvas title-bar strip).
-- Raw dictation stored in a block's optional `source` field is not printed; only the distilled title and body are.
+- **Fonts:** jsPDF's standard fonts (Helvetica) cover only Latin-1. Typographic punctuation is mapped to ASCII. Lines that contain Hindi, emoji or other non-Latin-1 glyphs are rasterised with the browser's fonts and embedded as images, so they still appear (those lines are not selectable).
+- **KaTeX** blocks are printed as their TeX source in a monospace style.
+- **Mermaid** diagrams are rendered to PNG (SVG → canvas) at 2× scale, so they aren't vector. A diagram that fails to render falls back to its source text. Drawings print as images.
+- Canvas images keep their aspect ratio, shrunk to the column (and to 55% of the page height). Remote images blocked by CORS are skipped.
+- Free-form canvas positions are only used as a tie-breaker for ordering (and for the optional map page).
+- Raw dictation stored in a block's optional `source` field is not printed.
 - After export, a toast offers **Save PDF**. That second click is a fresh user gesture, which Safari needs if the automatic download after `await` was ignored.

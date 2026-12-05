@@ -1,0 +1,407 @@
+{
+ "format": "canvasgpt",
+ "schemaVersion": 1,
+ "exportedAt": "2026-12-05T15:00:00.000Z",
+ "appVersion": "0.0.1",
+ "name": "My Canvas",
+ "canvas": {
+  "blocks": {
+   "book": {
+    "id": "book",
+    "type": "text",
+    "position": {
+     "x": -300,
+     "y": -300
+    },
+    "size": {
+     "width": 300,
+     "height": 140
+    },
+    "content": "# Introduction to Data: Building Data-Intensive Applications\n\n. Reading notes start here.",
+    "meta": {
+     "kind": "book",
+     "title": "Introduction to Data: Building Data-Intensive Applications"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "ch1": {
+    "id": "ch1",
+    "type": "text",
+    "position": {
+     "x": -300,
+     "y": -100
+    },
+    "size": {
+     "width": 260,
+     "height": 110
+    },
+    "content": "## Ch 1: Reliable, Scalable, and Maintainable Applications\n\nCh 1",
+    "meta": {
+     "kind": "chapter",
+     "title": "Ch 1: Reliable, Scalable, and Maintainable Applications",
+     "order": 1
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "sumbook": {
+    "id": "sumbook",
+    "type": "text",
+    "position": {
+     "x": -700,
+     "y": -300
+    },
+    "size": {
+     "width": 320,
+     "height": 200
+    },
+    "content": "**Thesis so far:** Building data-intensive applications means composing specialized data systems so the whole stays reliable, scalable, and maintainable.\n- **Reliable, scalable, and maintainable** - the design goals that frame the book (Ch 1).\n- **Data parts of any application** - databases, caches, search indexes, stream processing, and batch processing (Ch 1).\n- **Different jobs need different systems** - pick a specialized system for the job rather than forcing one tool to do everything (Ch 1).\n- **Expectations for a reliable system** - does what the user needs and tolerates user mistakes (Ch 1).\n\n**Takeaways**\n- No explicit takeaway notes yet. Working lesson: treat reliability as user-facing expectations, and expect multiple specialized data systems rather than one.",
+    "meta": {
+     "kind": "summary",
+     "title": "Book summary & takeaways",
+     "summaryOf": "book",
+     "source": "agent"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "sumch1": {
+    "id": "sumch1",
+    "type": "text",
+    "position": {
+     "x": -700,
+     "y": -100
+    },
+    "size": {
+     "width": 320,
+     "height": 200
+    },
+    "content": "- **Main argument:** Data-intensive applications should be reliable, scalable, and maintainable - that triad is the chapter's frame.\n- **Data parts of any application:** Databases, caches, search indexes, stream processing, and batch processing are the major pieces that hold or move data.\n- **Different jobs need different systems:** Specialized tools beat one system for everything (full-text index for search; other systems for other jobs).\n- **Expectations for a reliable system:** It performs the function the user needs, tolerates user mistakes, and meets the other reliability expectations noted so far.\n- **Open:** scalability and maintainability are named in the title but not yet unpacked in the notes.",
+    "meta": {
+     "kind": "summary",
+     "title": "Ch 1 summary",
+     "summaryOf": "ch1",
+     "chapterId": "ch1",
+     "source": "agent"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_reliable": {
+    "id": "n_reliable",
+    "type": "text",
+    "position": {
+     "x": 0,
+     "y": 100
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "This chapter is all about the title: \"Reliable, Scalable, and Maintainable Applications.\"",
+    "meta": {
+     "kind": "idea",
+     "title": "Reliable, scalable, and maintainable",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_expect": {
+    "id": "n_expect",
+    "type": "text",
+    "position": {
+     "x": 0,
+     "y": 260
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "Topic is reliability. Expectations to call a system reliable:\n- It performs the function the user needs.\n- It tolerates user mistakes.\n- It performs well enough for required use cases under expected load and data volume.\n- The system prevents any unauthorized access or abuse.",
+    "meta": {
+     "kind": "definition",
+     "title": "Expectations for a reliable system",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_faults": {
+    "id": "n_faults",
+    "type": "text",
+    "position": {
+     "x": 500,
+     "y": 260
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "The reliability: we have to deal with certain types of issues, like hardware faults, software faults, and human errors. These are the three major types of issues that we need to make work for reliability.",
+    "meta": {
+     "kind": "idea",
+     "title": "Three fault types for reliability",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_dataparts": {
+    "id": "n_dataparts",
+    "type": "text",
+    "position": {
+     "x": 0,
+     "y": 420
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "The three major things that have a data part in any application are: databases, caches, search indexes, stream processing, and batch processing.",
+    "meta": {
+     "kind": "idea",
+     "title": "Data parts of any application",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_important": {
+    "id": "n_important",
+    "type": "text",
+    "position": {
+     "x": 500,
+     "y": 420
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "How important is reliability? Extremely important if it involves software for nuclear power stations and air traffic control, but also important if the applications cause lost productivity, legal risk, and business cost. They cost loss of revenue and damage to reputation. All of these things need to be taken care of. Hence, reliability is pretty important.",
+    "meta": {
+     "kind": "idea",
+     "title": "Reliability is extremely important",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_jobs": {
+    "id": "n_jobs",
+    "type": "text",
+    "position": {
+     "x": 0,
+     "y": 580
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "Data systems need specialized systems for doing anything.\n- If you are optimizing for search, you need a full-text index.\n- If you are optimizing for a data dump, you use asynchronous tasks, message queues, and async tasks.\n- If you want to read something quickly, you need a cache.\n- If you want to persist something, you need a database.\n\nAll these different kinds of things need different systems, and the application makes it work all together reliably. Making it scalable and maintainable is the job of building the backend system.",
+    "meta": {
+     "kind": "idea",
+     "title": "Different jobs need different systems",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_scal": {
+    "id": "n_scal",
+    "type": "text",
+    "position": {
+     "x": 500,
+     "y": 580
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "The second important topic is scalability. If something even works reliably, it doesn't necessarily mean it will work reliably in the future when there is an increase in load. We need to make sure we handle concurrency and processing load beforehand in order for the system to manage reliability even at scale.",
+    "meta": {
+     "kind": "idea",
+     "title": "Scalability under growing load",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   },
+   "n_load": {
+    "id": "n_load",
+    "type": "text",
+    "position": {
+     "x": 500,
+     "y": 740
+    },
+    "size": {
+     "width": 260,
+     "height": 130
+    },
+    "content": "Scalability is described by load parameters, and load parameters can differ from application to application. For example:\n- Requests per second to a web server.\n- The ratio of reads to writes in a database.\n- The number of simultaneously active users in a chat room.\n- The hit rate of a cache.",
+    "meta": {
+     "kind": "idea",
+     "title": "Load parameters describe scalability",
+     "chapterId": "ch1"
+    },
+    "createdAt": 1764900000000,
+    "updatedAt": 1764900000000
+   }
+  },
+  "blockOrder": [
+   "book",
+   "ch1",
+   "sumbook",
+   "sumch1",
+   "n_reliable",
+   "n_expect",
+   "n_faults",
+   "n_dataparts",
+   "n_important",
+   "n_jobs",
+   "n_scal",
+   "n_load"
+  ],
+  "connections": [
+   {
+    "id": "c1",
+    "sourceId": "book",
+    "targetId": "ch1",
+    "relation": "contains"
+   },
+   {
+    "id": "c2",
+    "sourceId": "book",
+    "targetId": "sumbook",
+    "relation": "summarizes"
+   },
+   {
+    "id": "c3",
+    "sourceId": "ch1",
+    "targetId": "sumch1",
+    "relation": "summarizes"
+   },
+   {
+    "id": "c4",
+    "sourceId": "ch1",
+    "targetId": "n_reliable",
+    "relation": "contains"
+   },
+   {
+    "id": "c5",
+    "sourceId": "ch1",
+    "targetId": "n_expect",
+    "relation": "contains"
+   },
+   {
+    "id": "c6",
+    "sourceId": "ch1",
+    "targetId": "n_faults",
+    "relation": "contains"
+   },
+   {
+    "id": "c7",
+    "sourceId": "ch1",
+    "targetId": "n_dataparts",
+    "relation": "contains"
+   },
+   {
+    "id": "c8",
+    "sourceId": "ch1",
+    "targetId": "n_important",
+    "relation": "contains"
+   },
+   {
+    "id": "c9",
+    "sourceId": "ch1",
+    "targetId": "n_jobs",
+    "relation": "contains"
+   },
+   {
+    "id": "c10",
+    "sourceId": "ch1",
+    "targetId": "n_scal",
+    "relation": "contains"
+   },
+   {
+    "id": "c11",
+    "sourceId": "ch1",
+    "targetId": "n_load",
+    "relation": "contains"
+   },
+   {
+    "id": "c12",
+    "sourceId": "n_reliable",
+    "targetId": "n_expect",
+    "relation": "defines"
+   },
+   {
+    "id": "c13",
+    "sourceId": "n_dataparts",
+    "targetId": "n_reliable",
+    "relation": "relates-to"
+   },
+   {
+    "id": "c14",
+    "sourceId": "n_jobs",
+    "targetId": "n_dataparts",
+    "relation": "relates-to"
+   },
+   {
+    "id": "c15",
+    "sourceId": "n_jobs",
+    "targetId": "n_reliable",
+    "relation": "supports"
+   },
+   {
+    "id": "c16",
+    "sourceId": "n_faults",
+    "targetId": "n_expect",
+    "relation": "relates-to"
+   },
+   {
+    "id": "c17",
+    "sourceId": "n_important",
+    "targetId": "n_reliable",
+    "relation": "supports"
+   },
+   {
+    "id": "c18",
+    "sourceId": "n_important",
+    "targetId": "n_expect",
+    "relation": "relates-to"
+   },
+   {
+    "id": "c19",
+    "sourceId": "n_scal",
+    "targetId": "n_reliable",
+    "relation": "supports"
+   },
+   {
+    "id": "c20",
+    "sourceId": "n_scal",
+    "targetId": "n_expect",
+    "relation": "relates-to"
+   },
+   {
+    "id": "c21",
+    "sourceId": "n_scal",
+    "targetId": "n_load",
+    "relation": "defines"
+   }
+  ],
+  "viewport": {
+   "x": 300,
+   "y": 300,
+   "zoom": 0.5
+  }
+ },
+ "agent": {
+  "book": {
+   "rootId": "book",
+   "currentChapterId": "ch1",
+   "notesSinceSynthesis": 0
+  }
+ }
+}

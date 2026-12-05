@@ -13,12 +13,12 @@ export async function exportPdf(options: PdfExportOptions, opts: { download?: bo
   const scopeIds = options.scope === 'selection' && s.selectedBlockIds.length ? [...s.selectedBlockIds] : [...s.blockOrder];
   if (scopeIds.length === 0) throw new Error('Nothing to export');
   const images = await prepareImages(scopeIds.map((id) => s.blocks[id]!).filter(Boolean));
-  const { doc, layout } = renderPdf({
+  const { doc, flow } = renderPdf({
     blocks: s.blocks, connections: s.connections, scopeIds, book: s.book, canvasName, options, images,
   });
   const filename = defaultFilename(s.book.title || canvasName, options.scope === 'selection' ? 'selection' : '', new Date(), '.pdf');
   const blob = blobFromJsPdf(doc);
   let retryDownload = () => {};
   if (opts.download !== false) retryDownload = downloadBlob(blob, filename);
-  return { filename, pages: layout.pages.length, layout, blob, retryDownload };
+  return { filename, pages: flow.pages.length, flow, blob, retryDownload };
 }

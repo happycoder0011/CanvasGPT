@@ -6,7 +6,10 @@
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DDIA_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '../src/lib/pdf/fixtures/ddia.canvasgpt.json');
 
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
 const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/';
@@ -196,7 +199,9 @@ await page.waitForTimeout(500);
   const text = execFileSync('pdftotext', ['-layout', SAMPLE_PDF, '-']).toString();
   check('PDF has multiple A4 portrait pages', pages >= 2 && Math.abs(Number(size[1]) - 595.28) < 2 && Math.abs(Number(size[2]) - 841.89) < 2, `${pages} pages, ${size?.[0]}`);
   check('PDF text is extractable', /Atomic Habits/.test(text) && /James Clear/.test(text) && /compound interest/.test(text) && /cue, craving/.test(text));
-  check('PDF has page numbers and cross-references', new RegExp(`1\\s*/\\s*${pages}`).test(text) && /\((see p\.\d+|this page)\)/.test(text));
+  check('PDF has page numbers n/N', new RegExp(`1\\s*/\\s*${pages}`).test(text));
+  check('PDF has no graph noise (arrows, p.000, relation labels, "see p.")', !/->|→|p\.\s?000|see p\.|\((?:this page)\)|\b(relates-to|supports|defines|summarizes)\b/.test(text), (/->|→|p\.\s?000|see p\.|\b(relates-to|supports|defines|summarizes)\b/.exec(text) || [''])[0]);
+  check('PDF is one column in reading order', text.indexOf('Atomic Habits') < text.indexOf('compound interest'));
 
   const bytes = statSync(SAMPLE_PDF).size;
   check('PDF is a real file of a sensible size', bytes > 4000, String(bytes));
@@ -207,15 +212,6 @@ await page.waitForTimeout(500);
   const pdfToast = await page.textContent('[data-testid=agent-status]');
   check('success toast after PDF export', /Exported .+\.pdf/.test(pdfToast ?? ''), pdfToast);
   execFileSync('pdftoppm', ['-png', '-r', '60', SAMPLE_PDF, join(OUT, 'pdf-page')]);
-  // Landscape variant: page count only.
-  await page.click('[aria-label=Export]');
-  await page.click('text=A4 PDF…');
-  await page.click('text=Landscape · 3 columns');
-  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('[data-testid=pdf-export-btn]')]);
-  const land = join(OUT, 'sample-export-landscape.pdf');
-  await dl2.saveAs(land);
-  const info2 = execFileSync('pdfinfo', [land]).toString();
-  check('landscape PDF', /Page size:\s+841\.\d+ x 595\.\d+/.test(info2), /Pages:\s+\d+/.exec(info2)?.[0]);
 }
 
 // ── 6. Folders and canvases: switch back and forth, reload ──
@@ -830,6 +826,45 @@ const optionTexts = (pg) => pg.$$eval('[data-testid=provider-select] option', (o
   const m = await pg.evaluate(() => ({ legacyKey: localStorage.getItem('canvasgpt_xai_key'), legacyModel: localStorage.getItem('canvasgpt_xai_model'), keys: JSON.parse(localStorage.getItem('canvasgpt_keys') || '{}'), cfg: JSON.parse(localStorage.getItem('canvasgpt_agent_config') || '{}'), enabled: !document.querySelector('[data-testid=agent-input]').disabled }));
   check('legacy xAI key and model are migrated, then removed', m.legacyKey === null && m.legacyModel === null && m.keys.xai === 'xai-legacy-key' && m.cfg.provider === 'xai' && m.cfg.models.xai === 'grok-3' && m.enabled, JSON.stringify(m));
   await ctx.close();
+}
+
+// ── 5b. PDF v2: the DDIA study-notes canvas reads as a linear handout ──
+{
+  await page.setInputFiles('[data-testid=import-input]', DDIA_FIXTURE);
+  await page.waitForSelector('[data-testid=import-dialog]');
+  await page.click('[data-testid=import-dialog] >> text=Replace');
+  await page.waitForTimeout(400);
+  check('DDIA fixture imported', (await blockCount()) === 12);
+  await page.click('[aria-label=Export]');
+  await page.click('text=A4 PDF…');
+  await page.waitForSelector('[data-testid=pdf-dialog]');
+  check('PDF dialog has no orientation choice and a map-overview option', !(await page.locator('text=Landscape').count()) && (await page.locator('text=Include map overview').count()) === 1);
+  const [dlA] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('[data-testid=pdf-export-btn]')]);
+  const ddiaPdf = join(OUT, 'ddia-export.pdf');
+  await dlA.saveAs(ddiaPdf);
+  const infoA = execFileSync('pdfinfo', [ddiaPdf]).toString();
+  const pagesA = Number(/Pages:\s+(\d+)/.exec(infoA)?.[1]);
+  const textA = execFileSync('pdftotext', ['-layout', ddiaPdf, '-']).toString();
+  check('DDIA PDF: 3-4 A4 pages, n/N footers', pagesA >= 3 && pagesA <= 4 && new RegExp(`${pagesA}\\s*/\\s*${pagesA}`).test(textA) && /595\.\d+ x 841\.\d+/.test(infoA), `${pagesA} pages`);
+  const titles = ['At a glance', 'CHAPTER SUMMARY', 'Reliable, scalable, and maintainable', 'Expectations for a reliable system', 'Three fault types for reliability', 'Data parts of any application', 'Different jobs need different systems', 'Reliability is extremely important', 'Scalability under growing load', 'Load parameters describe scalability'];
+  let pos = -1; let inOrder = true;
+  for (const t of titles) { const at = textA.indexOf(t, pos + 1); if (at < 0) { inOrder = false; break; } pos = at; }
+  check('DDIA PDF: sections and notes in reading order', inOrder);
+  check('DDIA PDF: no graph noise, placeholders or split markers', !/->|→|p\.\s?000|see p\.|\((?:\d+\/\d+|this page)\)|No explicit takeaway|Reading notes start here|\b(relates-to|supports|defines|summarizes)\b/.test(textA));
+  const seeAlso = [...textA.matchAll(/See also: (.+)/g)].map((m) => m[1]);
+  const refsOk = seeAlso.length >= 2 && seeAlso.every((l) => [...l.matchAll(/\(p\. (\d+)\)/g)].every((m) => Number(m[1]) >= 1 && Number(m[1]) <= pagesA));
+  check('DDIA PDF: "See also" lines carry real page numbers', refsOk, seeAlso.join(' | '));
+  execFileSync('pdftoppm', ['-png', '-r', '70', ddiaPdf, join(OUT, 'pdf-v2-p')]);
+  // With the optional map overview page.
+  await page.click('[aria-label=Export]');
+  await page.click('text=A4 PDF…');
+  await page.click('text=Include map overview');
+  const [dlB] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('[data-testid=pdf-export-btn]')]);
+  const mapPdf = join(OUT, 'ddia-export-map.pdf');
+  await dlB.saveAs(mapPdf);
+  const pagesB = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [mapPdf]).toString())?.[1]);
+  const textB = execFileSync('pdftotext', ['-layout', mapPdf, '-']).toString();
+  check('map overview option adds exactly one page', pagesB === pagesA + 1 && /Map overview/.test(textB), `${pagesA} -> ${pagesB}`);
 }
 
 await browser.close();
