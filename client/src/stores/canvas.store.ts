@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type { Block, BlockType, CanvasViewport, Connection, Position, Size, ToolMode } from '@/types';
 import { generateId } from '@/lib/utils';
-import { isBlockTool, staggerPosition, viewportCenter } from '@/lib/geometry';
+import { staggerPosition, viewportCenter } from '@/lib/geometry';
 import type { PersistedCanvasState } from '@/lib/persistence';
 
 export const DEFAULT_BLOCK_SIZES: Record<BlockType, Size> = {
@@ -146,9 +146,8 @@ export const useCanvasStore = create<CanvasState>()(
       );
       const id = get().addBlock(type, position, content);
       get().selectBlock(id);
-      if (isBlockTool(type)) {
-        get().setActiveTool(type);
-      }
+      // Adding is one-shot: go straight back to Select so later clicks and drags never create blocks.
+      get().setActiveTool('select');
       return id;
     },
 

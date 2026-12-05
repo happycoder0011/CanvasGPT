@@ -5,21 +5,17 @@ import { useInlineChatStore } from '@/stores/inline-chat.store';
 import { BlockRenderer } from '@/components/blocks/BlockRenderer';
 import { InlineChatBubble } from '@/components/inline-chat/InlineChatBubble';
 import { ConnectionsLayer } from './ConnectionsLayer';
-import { isBlockTool } from '@/lib/geometry';
-import type { BlockType } from '@/types';
 
 export function Canvas() {
   const viewport = useCanvasStore((s) => s.viewport);
   const blocks = useCanvasStore((s) => s.blocks);
   const blockOrder = useCanvasStore((s) => s.blockOrder);
   const activeTool = useCanvasStore((s) => s.activeTool);
-  const addBlock = useCanvasStore((s) => s.addBlock);
-  const selectBlock = useCanvasStore((s) => s.selectBlock);
   const deselectAll = useCanvasStore((s) => s.deselectAll);
   const chats = useInlineChatStore((s) => s.chats);
   const canvasRef = useRef<HTMLDivElement>(null);
 
-  const { onWheel, onPointerDown, onPointerMove, onPointerUp, screenToCanvas } = useCanvasGestures();
+  const { onWheel, onPointerDown, onPointerMove, onPointerUp } = useCanvasGestures();
 
   // Check if the click landed on the canvas background (not on a block)
   const isCanvasBackground = useCallback((e: React.MouseEvent) => {
@@ -33,39 +29,8 @@ export function Canvas() {
     return true;
   }, []);
 
-  const placeBlockAtEvent = useCallback((e: React.MouseEvent, type: BlockType) => {
-    const pos = screenToCanvas(e.clientX, e.clientY);
-    const id = addBlock(type, pos);
-    selectBlock(id);
-    return id;
-  }, [addBlock, selectBlock, screenToCanvas]);
-
-  const handleCanvasDoubleClick = useCallback((e: React.MouseEvent) => {
-    if (!isCanvasBackground(e)) return;
-
-    const toolToBlockType: Record<string, BlockType> = {
-      select: 'text',
-      pan: 'text',
-      connect: 'text',
-      text: 'text',
-      code: 'code',
-      note: 'note',
-      diagram: 'diagram',
-      table: 'table',
-      drawing: 'drawing',
-    };
-
-    const blockType = toolToBlockType[activeTool] ?? 'text';
-    placeBlockAtEvent(e, blockType);
-  }, [activeTool, placeBlockAtEvent, isCanvasBackground]);
-
   const handleCanvasClick = useCallback((e: React.MouseEvent) => {
     if (!isCanvasBackground(e)) return;
-
-    if (isBlockTool(activeTool)) {
-      placeBlockAtEvent(e, activeTool);
-      return;
-    }
 
     if (activeTool === 'connect') {
       useCanvasStore.getState().setConnectSource(null);
@@ -74,12 +39,11 @@ export function Canvas() {
     }
 
     deselectAll();
-  }, [activeTool, deselectAll, isCanvasBackground, placeBlockAtEvent]);
+  }, [activeTool, deselectAll, isCanvasBackground]);
 
   const cursor =
     activeTool === 'pan' ? 'grab'
     : activeTool === 'connect' ? 'crosshair'
-    : isBlockTool(activeTool) ? 'cell'
     : 'default';
 
   return (
@@ -91,7 +55,6 @@ export function Canvas() {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onClick={handleCanvasClick}
-      onDoubleClick={handleCanvasDoubleClick}
       style={{ cursor, touchAction: 'none' }}
     >
       {/* Grid pattern */}

@@ -61,7 +61,7 @@ wrangler pages secret put GEMINI_API_KEY --project-name canvasgpt
 
 ## How It Works
 
-1. Click a tool in the top toolbar (Text, Code, Note, Diagram, Table, Draw) to add a block at the centre of what you're looking at. Repeating the same tool offsets the new block so they don't stack. You can also click or double-click the canvas to place a block under the cursor.
+1. Click a tool in the top toolbar (Text, Code, Note, Diagram, Table, Draw) to add a block at the centre of what you're looking at. Repeating the same tool offsets the new block so they don't stack. New blocks are only created from the toolbar (or its keyboard shortcuts); clicking or dragging on the canvas never creates one.
 2. Click a text, note, or code block to edit it in place. Drag the header bar to move blocks.
 3. Click **Connect** (or press `L`), then click a source block and a target block to draw a link. Click a link and press Delete to remove it. If two blocks are already selected, Connect links them immediately.
 4. Select a block and press **Cmd+K** to open inline AI chat. AI returns structured actions (replace, append, insert, new_block) applied directly to your content.
