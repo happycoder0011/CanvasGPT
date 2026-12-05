@@ -83,6 +83,8 @@ export function ApiKeyModal() {
             </div>
           </div>
           <button
+            type="button"
+            data-testid="settings-close"
             onClick={() => setShowSettings(false)}
             className="p-1.5 rounded-lg hover:bg-canvas-border/30 text-canvas-muted hover:text-canvas-text transition-colors"
           >
@@ -216,10 +218,23 @@ function XaiAgentSettings() {
   const xaiModel = useSettingsStore((s) => s.xaiModel);
   const setXaiKey = useSettingsStore((s) => s.setXaiKey);
   const setXaiModel = useSettingsStore((s) => s.setXaiModel);
+  const setShowSettings = useSettingsStore((s) => s.setShowSettings);
+  const settingsFocus = useSettingsStore((s) => s.settingsFocus);
+  const showSettings = useSettingsStore((s) => s.showSettings);
   const [key, setKey] = useState('');
   const [model, setModel] = useState(xaiModel);
   const [reveal, setReveal] = useState(false);
+  const keyInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setModel(xaiModel), [xaiModel]);
+  useEffect(() => {
+    if (showSettings && settingsFocus === 'xai-key') {
+      const t = window.setTimeout(() => {
+        keyInputRef.current?.scrollIntoView({ block: 'center' });
+        keyInputRef.current?.focus();
+      }, 50);
+      return () => window.clearTimeout(t);
+    }
+  }, [showSettings, settingsFocus]);
 
   return (
     <form
@@ -230,6 +245,7 @@ function XaiAgentSettings() {
         if (key.trim()) setXaiKey(key.trim());
         setXaiModel(model);
         setKey('');
+        if (key.trim()) setShowSettings(false);
       }}
     >
       <div className="flex items-center justify-between">
@@ -240,7 +256,10 @@ function XaiAgentSettings() {
       </div>
       <div className="relative">
         <input
+          ref={keyInputRef}
+          data-testid="xai-key-input"
           aria-label="xAI API key"
+          autoFocus={settingsFocus === 'xai-key'}
           type={reveal ? 'text' : 'password'}
           value={key}
           onChange={(e) => setKey(e.target.value)}
@@ -260,7 +279,7 @@ function XaiAgentSettings() {
         onKeyDown={(e) => e.stopPropagation()}
       />
       <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
-        Stored only in this browser and sent to the app's /api/agent/chat proxy, which forwards it to api.x.ai. Without a key the input bar uses offline rules (classify, place, merge, summarise).
+        Stored only in this browser and sent to the app's /api/agent/chat proxy, which forwards it to api.x.ai. The input bar stays locked until a key is set. "continue without AI" on the bar opts into offline rules (classify, place, merge, summarise).
       </p>
       <div className="flex gap-2">
         <button type="submit" className="flex-1 py-2 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90">Save</button>

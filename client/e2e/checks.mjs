@@ -61,6 +61,28 @@ await shot(page, '01-initial');
   check('input bar stays fixed while panning', JSON.stringify(before) === JSON.stringify(after) && before.y > 750);
 }
 
+// ── 1b. Agent input is locked until a key is set ──
+{
+  const input = page.locator('[data-testid=agent-input]');
+  check('agent input is locked without a key', await input.isDisabled());
+  const ph = await input.getAttribute('placeholder');
+  check('locked placeholder asks for an AI key', /add an? ai key to start/i.test(ph ?? ''), ph);
+  check('Add key button is shown', await page.locator('[data-testid=agent-add-key]').isVisible());
+  await shot(page, 'keygate-locked');
+  await page.click('[data-testid=agent-add-key]');
+  await page.waitForSelector('[data-testid=xai-settings]');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'xai-key-input');
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') || '');
+  check('Add key opens settings focused on the key field', focused === 'xai-key-input', focused);
+  await page.click('[data-testid=settings-close]');
+  await page.waitForSelector('[data-testid=xai-settings]', { state: 'hidden' });
+  await page.click('[data-testid=continue-without-ai]');
+  await page.waitForTimeout(150);
+  check('continue without AI unlocks the input', await input.isEnabled());
+  check('offline badge is shown', await page.locator('[data-testid=agent-offline-badge]').isVisible());
+  await shot(page, 'keygate-offline');
+}
+
 // ── 2. + handle and × delete ──
 {
   await page.evaluate(() => window.__canvasgpt.canvas.getState().setViewport({ x: 0, y: 0, zoom: 1 }));
@@ -85,7 +107,7 @@ await shot(page, '01-initial');
   check('× deletes the block and its edges', !s2.blocks[created.id] && !s2.connections.some((c) => c.targetId === created.id || c.sourceId === created.id));
 }
 
-// ── 3. Agent builds a book map from notes (offline rules, no key) ──
+// ── 3. Agent builds a book map from notes (offline rules, after opt-in) ──
 await page.evaluate(() => { window.__canvasgpt.canvas.getState().resetCanvas(); });
 const NOTES = [
   'Book: Atomic Habits by James Clear',
@@ -594,6 +616,52 @@ await page.waitForTimeout(500);
 }
 
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+// ── Key gate: saving a key unlocks (fresh context) ──
+{
+  const ctx2 = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const p2 = await ctx2.newPage();
+  await p2.goto(URL);
+  await p2.waitForSelector('[data-testid=agent-add-key]');
+  check('fresh session starts locked', await p2.locator('[data-testid=agent-input]').isDisabled());
+  await p2.click('[data-testid=agent-add-key]');
+  await p2.waitForSelector('[data-testid=xai-key-input]');
+  await p2.fill('[data-testid=xai-key-input]', 'xai-fake-test-key');
+  await p2.click('[data-testid=xai-settings] button[type=submit]');
+  await p2.waitForSelector('[data-testid=xai-settings]', { state: 'hidden' });
+  check('saving a key unlocks the input', await p2.locator('[data-testid=agent-input]').isEnabled());
+  check('Add key button is gone after save', await p2.locator('[data-testid=agent-add-key]').count() === 0);
+  await p2.screenshot({ path: join(OUT, 'keygate-unlocked.png') });
+  await ctx2.close();
+}
+
+// ── Key gate: a rejected key shows an inline error (fresh context, mocked 401) ──
+{
+  const ctx3 = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await ctx3.addInitScript(() => { localStorage.setItem('canvasgpt_xai_key', 'xai-bad-key'); });
+  const p3 = await ctx3.newPage();
+  await p3.route('**/api/agent/chat', (route) => {
+    if (route.request().method() === 'POST' && route.request().postData() && route.request().postData().includes('"messages"')) {
+      return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'invalid api key' }) });
+    }
+    return route.continue();
+  });
+  await p3.goto(URL);
+  await p3.waitForFunction(() => window.__canvasgpt?.workspace.getState().ready);
+  await p3.waitForTimeout(400);
+  check('a stored key unlocks the input', await p3.locator('[data-testid=agent-input]').isEnabled());
+  await p3.fill('[data-testid=agent-input]', 'Habits are the compound interest of self-improvement');
+  await p3.press('[data-testid=agent-input]', 'Enter');
+  await p3.waitForSelector('[data-testid=agent-key-error]', { timeout: 10000 });
+  const err = await p3.textContent('[data-testid=agent-key-error]');
+  check('rejected key shows an inline error', /Grok key was rejected/.test(err ?? ''), err);
+  await p3.click('[data-testid=agent-fix-key]');
+  await p3.waitForSelector('[data-testid=xai-settings]');
+  await p3.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'xai-key-input');
+  const focused = await p3.evaluate(() => document.activeElement?.getAttribute('data-testid') || '');
+  check('Fix key opens settings on the key field', focused === 'xai-key-input' && await p3.locator('[data-testid=xai-settings]').isVisible(), focused);
+  await ctx3.close();
+}
 
 await browser.close();
 writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2));

@@ -5,6 +5,7 @@ import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
 import { SYSTEM_PROMPT, SYNTHESIS_PROMPT } from './prompt';
 import { runAgent, type AgentStepEvent } from './loop';
 import { createOfflineLLM, LLMError } from './llm';
+import { isProviderAuthError } from './provider';
 import { executeTool } from './tools';
 import { nodeTitle, serializeCanvas, shortId } from './serialize';
 import { SYNTHESIS_EVERY } from './synthesis';
@@ -19,7 +20,7 @@ export interface ProcessDeps {
   llm: LLMClient;
   store?: Store;
   screen?: { width: number; height: number };
-  /** Use the offline rules engine when the LLM call fails (network, 401, 429…). */
+  /** Use the offline rules engine when the LLM call fails (network, 429…). Auth errors (401/403) are never swallowed. */
   fallbackOnError?: boolean;
   synthesisEvery?: number;
   onStep?: (e: AgentStepEvent) => void;
@@ -110,9 +111,9 @@ async function runWithFallback(deps: ProcessDeps, system: string, user: string, 
   try {
     return { run: await runAgent({ llm: deps.llm, system, user, store, screen: deps.screen, rawInput, onStep: deps.onStep }) };
   } catch (e) {
-    if (!deps.fallbackOnError) throw e;
+    if (isProviderAuthError(e) || !deps.fallbackOnError) throw e;
     const run = await runAgent({ llm: createOfflineLLM(store), system, user, store, screen: deps.screen, rawInput, onStep: deps.onStep });
-    const msg = e instanceof LLMError && e.status === 401 ? 'xAI key rejected' : e instanceof Error ? e.message : String(e);
+    const msg = e instanceof LLMError ? e.message : e instanceof Error ? e.message : String(e);
     return { run, usedFallback: true, error: msg };
   }
 }

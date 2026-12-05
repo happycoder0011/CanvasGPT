@@ -120,12 +120,19 @@ describe('pipeline (offline rules)', () => {
     expect(S().book.notesSinceSynthesis).toBe(0);
   });
 
-  it('falls back to offline rules when the model call fails', async () => {
-    const failing: LLMClient = async () => { throw new LLMError('bad key', 401); };
+  it('falls back to offline rules when the model call fails (non-auth)', async () => {
+    const failing: LLMClient = async () => { throw new LLMError('rate limited', 429); };
     const res = await processInput('Habits are votes for the person you want to be', { llm: failing, fallbackOnError: true });
     expect(res.usedFallback).toBe(true);
     expect(res.status).toMatch(/offline/);
     expect(byKind('idea')).toHaveLength(1);
+  });
+
+  it('does not fall back when the key is rejected', async () => {
+    const failing: LLMClient = async () => { throw new LLMError('bad key', 401); };
+    await expect(processInput('Habits are votes for the person you want to be', { llm: failing, fallbackOnError: true }))
+      .rejects.toMatchObject({ status: 401 });
+    expect(byKind('idea')).toHaveLength(0);
   });
 
   it('undo reverts one agent turn', async () => {

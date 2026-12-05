@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Mic, MicOff, CornerDownLeft, Loader2 } from 'lucide-react';
+import { Mic, MicOff, CornerDownLeft, Loader2, Lock, KeyRound } from 'lucide-react';
 import { useUIStore } from '@/stores/ui.store';
-import { useSettingsStore } from '@/stores/settings.store';
+import { useAgentReady } from '@/hooks/useAgentReady';
 import { submitInput } from '@/lib/agent/runtime';
 import { speechSupported, useDictation } from '@/hooks/useDictation';
 import { cn } from '@/lib/utils';
@@ -11,18 +11,23 @@ import { cn } from '@/lib/utils';
  * Enter submits a note, chapter marker ("Ch 3: …"), "Book: Title by Author",
  * or a command ("/…", "? question", "summarise…"). Feedback is the toast line
  * under it; results land on the canvas as nodes and edges.
+ *
+ * The bar is locked until an AI key is configured (browser or server). A
+ * "continue without AI" link opts into the weaker offline rules.
  */
 export function AgentInputBar() {
   const [value, setValue] = useState('');
   const busy = useUIStore((s) => s.agentBusy);
   const toasts = useUIStore((s) => s.toasts);
   const dismiss = useUIStore((s) => s.dismissToast);
-  const online = useSettingsStore((s) => !!s.xaiKey);
+  const { ready, hasConfiguredProvider, offlineOk, keyRejected, openKeySettings, setOfflineOk } = useAgentReady();
   const inputRef = useRef<HTMLInputElement>(null);
   const dictation = useDictation((text) => void submitInput(text));
-  const canDictate = speechSupported();
+  const canDictate = speechSupported() && ready;
+  const locked = !ready;
 
   const submit = () => {
+    if (!ready) return;
     const text = value.trim();
     if (!text) return;
     setValue('');
@@ -30,6 +35,17 @@ export function AgentInputBar() {
   };
 
   const live = dictation.active ? `${dictation.buffer} ${dictation.interim}`.trim() : '';
+  const placeholder = locked
+    ? 'Add an AI key to start'
+    : dictation.active
+      ? 'Listening… pause or say "next note" to add it'
+      : 'Type a note, "Ch 3: …", or /command… Enter to add';
+
+  const statusTitle = locked
+    ? 'Add an AI key in Settings to use the map agent'
+    : hasConfiguredProvider
+      ? (keyRejected ? 'The last request was rejected. Check your AI key.' : 'Map agent ready')
+      : 'Offline mode (rules only). Add an AI key for the full agent.';
 
   return (
     <div
@@ -41,24 +57,59 @@ export function AgentInputBar() {
         className={cn(
           'pointer-events-auto w-full flex items-center gap-2 pl-4 pr-2 py-2 rounded-2xl border shadow-2xl backdrop-blur-md transition-colors',
           'bg-canvas-surface/95 border-canvas-border focus-within:border-canvas-accent/60',
+          locked && 'focus-within:border-canvas-border',
+          keyRejected && 'border-red-500/50',
         )}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
+        aria-disabled={locked || undefined}
+        title={statusTitle}
       >
-        <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', online ? 'bg-green-400' : 'bg-canvas-muted/50')} title={online ? 'Grok agent' : 'Offline rules (add an xAI key in Settings)'} />
+        {locked ? (
+          <Lock className="w-3.5 h-3.5 text-canvas-muted shrink-0" aria-hidden />
+        ) : (
+          <span
+            className={cn('w-1.5 h-1.5 rounded-full shrink-0', hasConfiguredProvider ? 'bg-green-400' : 'bg-canvas-muted/50')}
+            title={statusTitle}
+          />
+        )}
         <input
           ref={inputRef}
           data-testid="agent-input"
           aria-label="Add a note or ask the agent"
-          value={dictation.active ? live : value}
+          aria-disabled={locked}
+          disabled={locked}
+          value={locked ? '' : (dictation.active ? live : value)}
           readOnly={dictation.active}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Escape') inputRef.current?.blur();
           }}
-          placeholder={dictation.active ? 'Listening… pause or say "next note" to add it' : 'Type a note, "Ch 3: …", or /command… Enter to add'}
-          className="flex-1 bg-transparent outline-none text-sm text-canvas-text placeholder:text-canvas-muted/50 min-w-0"
+          placeholder={placeholder}
+          className={cn(
+            'flex-1 bg-transparent outline-none text-sm text-canvas-text placeholder:text-canvas-muted/50 min-w-0',
+            locked && 'cursor-not-allowed placeholder:text-canvas-muted/70',
+          )}
         />
+        {offlineOk && !hasConfiguredProvider && (
+          <span
+            data-testid="agent-offline-badge"
+            className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-canvas-border/40 text-canvas-muted shrink-0"
+          >
+            Offline mode
+          </span>
+        )}
+        {offlineOk && !hasConfiguredProvider && (
+          <button
+            type="button"
+            data-testid="agent-add-key-link"
+            onClick={openKeySettings}
+            className="text-[11px] text-canvas-accent hover:underline shrink-0"
+            title="Open settings to add an AI key"
+          >
+            Add key
+          </button>
+        )}
         {busy && <Loader2 data-testid="agent-busy" className="w-4 h-4 text-canvas-accent animate-spin shrink-0" />}
         {canDictate && (
           <button
@@ -71,15 +122,56 @@ export function AgentInputBar() {
             {dictation.active ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
           </button>
         )}
-        <button
-          type="submit"
-          aria-label="Add"
-          disabled={!value.trim() || dictation.active}
-          className="p-2 rounded-xl text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 disabled:opacity-30"
-        >
-          <CornerDownLeft className="w-4 h-4" />
-        </button>
+        {locked ? (
+          <button
+            type="button"
+            data-testid="agent-add-key"
+            aria-label="Add key"
+            title="Open settings to add an AI key"
+            onClick={openKeySettings}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90 shrink-0"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            Add key
+          </button>
+        ) : (
+          <button
+            type="submit"
+            aria-label="Add"
+            disabled={!value.trim() || dictation.active}
+            className="p-2 rounded-xl text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 disabled:opacity-30"
+          >
+            <CornerDownLeft className="w-4 h-4" />
+          </button>
+        )}
       </form>
+      {locked && (
+        <button
+          type="button"
+          data-testid="continue-without-ai"
+          onClick={() => setOfflineOk(true)}
+          className="pointer-events-auto text-[11px] text-canvas-muted/80 hover:text-canvas-muted hover:underline"
+        >
+          continue without AI
+        </button>
+      )}
+      {keyRejected && (
+        <div
+          data-testid="agent-key-error"
+          role="alert"
+          className="pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-red-500/10 border border-red-500/30 text-red-300 flex items-center gap-2"
+        >
+          Grok key was rejected
+          <button
+            type="button"
+            data-testid="agent-fix-key"
+            className="text-canvas-accent hover:underline"
+            onClick={openKeySettings}
+          >
+            Fix key
+          </button>
+        </div>
+      )}
       <div className="h-5 flex flex-col items-center" aria-live="polite" data-testid="agent-status">
         {dictation.error && <span className="text-[11px] text-red-400">Mic: {dictation.error}</span>}
         {toasts.slice(-1).map((t) => (

@@ -2,6 +2,7 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useUIStore } from '@/stores/ui.store';
 import { setBeforeSwitch } from '@/stores/workspace.store';
+import { isAgentUnlocked, isProviderAuthError } from './provider';
 import { createOfflineLLM, createXaiLLM } from './llm';
 import { processInput, type ProcessResult } from './pipeline';
 import type { LLMClient } from './types';
@@ -11,9 +12,10 @@ declare global { interface Window { __canvasgptLLM?: LLMClient } }
 
 function currentLLM(): { llm: LLMClient; online: boolean } {
   if (typeof window !== 'undefined' && window.__canvasgptLLM) return { llm: window.__canvasgptLLM, online: true };
-  const { xaiKey, xaiModel } = useSettingsStore.getState();
-  if (xaiKey) return { llm: createXaiLLM({ apiKey: xaiKey, model: xaiModel }), online: true };
-  return { llm: createOfflineLLM(), online: false };
+  const { xaiKey, xaiModel, serverKey, offlineOk } = useSettingsStore.getState();
+  if (xaiKey || serverKey) return { llm: createXaiLLM({ apiKey: xaiKey || undefined, model: xaiModel }), online: true };
+  if (offlineOk) return { llm: createOfflineLLM(), online: false };
+  throw new Error('No AI provider configured');
 }
 
 const PAN_QUIET_MS = 4000;
@@ -48,6 +50,12 @@ setBeforeSwitch(() => queue);
 export function submitInput(text: string): Promise<ProcessResult | null> {
   const run = async () => {
     const ui = useUIStore.getState();
+    const settings = useSettingsStore.getState();
+    if (!isAgentUnlocked({ browserKey: settings.xaiKey, serverKey: settings.serverKey, offlineOk: settings.offlineOk })
+        && !(typeof window !== 'undefined' && window.__canvasgptLLM)) {
+      ui.toast('Add an AI key to start', 'error', 4000);
+      return null;
+    }
     ui.setAgentBusy(true);
     try {
       const { llm, online } = currentLLM();
@@ -70,6 +78,10 @@ export function submitInput(text: string): Promise<ProcessResult | null> {
       ui.toast(res.status, res.usedFallback ? 'error' : 'success', res.usedFallback ? 6000 : 3500, action);
       return res;
     } catch (e) {
+      if (isProviderAuthError(e)) {
+        useSettingsStore.getState().setKeyRejected(true);
+        return null;
+      }
       ui.toast(`Agent error: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);
       return null;
     } finally {

@@ -19,8 +19,12 @@ The map agent turns a stream of reading notes (typed or, often, dictated verbose
 ## 2. Components
 
 ```
-AgentInputBar (fixed, bottom-centre) ── useDictation (Web Speech, session mode)
-        │ submitInput(text)                         lib/agent/runtime.ts (serial queue, highlight, pan/“Show”)
+AgentInputBar (fixed, bottom-centre) ── useAgentReady() / hasConfiguredProvider()
+        │                               ├─ locked until a browser key or a server key is present
+        │                               ├─ "Add key" opens Settings, focused on the key field
+        │                               ├─ "continue without AI" opts into offline rules (localStorage canvasgpt_offline_ok)
+        │                               └─ useDictation (Web Speech, session mode) — hidden while locked
+        │ submitInput(text)             lib/agent/runtime.ts (serial queue, highlight, pan/“Show”)
         ▼
 processInput()  lib/agent/pipeline.ts
   ├─ detectMode: note | chapter | book | command
@@ -28,7 +32,7 @@ processInput()  lib/agent/pipeline.ts
   ├─ hints: classifyNote (lib/notes/heuristics.ts), lexicalMatches/findDuplicate (lib/notes/merge.ts)
   ├─ runAgent()  lib/agent/loop.ts ── LLMClient
   │       │                           ├─ createXaiLLM → /api/agent/chat → api.x.ai/v1/chat/completions
-  │       │                           ├─ createOfflineLLM (rules; same tool path; used without a key / on errors)
+  │       │                           ├─ createOfflineLLM (rules; same tool path; only after opt-in, or on non-auth errors)
   │       │                           └─ test mocks / window.__canvasgptLLM (Playwright)
   │       └─ executeTool()  lib/agent/tools.ts (zod-validated) ─► useCanvasStore actions
   ├─ periodic synthesis every SYNTHESIS_EVERY notes (upsert_summary)
@@ -36,6 +40,9 @@ processInput()  lib/agent/pipeline.ts
 ```
 
 * **Proxy**: `functions/api/agent/chat.ts` (Cloudflare Pages Function) and `server/src/routes/agent.routes.ts` (Express, local dev) are thin forwarders. They take the key from the `X-API-Key` header (in-app settings, `localStorage` only) or from the server env var `XAI_API_KEY`. They validate the model name, message count and tool count, and never log the key.
+* **Key gate**: `lib/agent/provider.ts` (`hasConfiguredProvider`, `useAgentReady`) is the single check the input bar uses. A key counts if `localStorage canvasgpt_xai_key` is non-empty, or if a one-shot probe of `/api/agent/chat` (no browser key, empty body) returns 400 or 2xx — that means the proxy has `XAI_API_KEY`. 401/403, 404, 5xx and network errors leave the bar locked. Saving a key unlocks immediately; removing it re-locks it (unless offline mode is on, or a server key was found). The store also listens for `storage` events so another tab's save or remove is picked up. This check is deliberately a small façade so later providers (OpenAI, Anthropic, Gemini, …) can be added in one place.
+* **Offline opt-in**: offline rules are off by default. "continue without AI" sets `canvasgpt_offline_ok`. The bar then shows an *Offline mode* badge and a link to add a key. Toolbar, manual blocks and everything except the agent input stay usable without a key.
+* **Rejected key**: a 401 or 403 from the proxy is not retried offline. The bar shows "Grok key was rejected" with a **Fix key** button that opens Settings on the key field.
 * **Undo**: each input pushes one snapshot first, so the toolbar Undo (or Cmd+Shift+Z) reverts one whole agent turn.
 
 ## 3. Agent loop
@@ -44,7 +51,7 @@ processInput()  lib/agent/pipeline.ts
 2. Call the model with `TOOL_DEFS` and `tool_choice:"auto"`, at temperature 0.2.
 3. Run each returned tool call in order. Each result (`{ok:true,…}` or `{ok:false,error,hint}`) goes back as a `tool` message.
 4. Repeat until the model answers without tool calls. The caps are `maxSteps` = 8 and three consecutive all-failing rounds.
-5. If the HTTP call itself fails (network, 401, 429), the same turn re-runs with the offline rules engine. The toast then says `(offline: <reason>)`.
+5. If the HTTP call itself fails with a non-auth error (network, 429, 5xx), the same turn re-runs with the offline rules engine. The toast then says `(offline: <reason>)`. A 401 or 403 is not retried offline; the input bar shows "Grok key was rejected" instead.
 
 ## 4. Tool schema
 
@@ -100,7 +107,7 @@ After every `SYNTHESIS_EVERY` (= 5) placed notes, a synthesis turn runs: chapter
 
 * The model only sees a compact, possibly truncated view. Very large maps (>250 nodes) rely on `find_nodes`.
 * Lexical matching misses paraphrases with no word overlap. Grok catches some of these, offline rules don't.
-* Offline mode can't answer questions or run free-form commands. It only classifies, places, merges, tidies and summarises.
+* Offline mode is opt-in and can't answer questions or run free-form commands. It only classifies, places, merges, tidies and summarises.
 * Web Speech dictation needs Chrome/Edge/Safari and is cloud-backed in Chrome. Firefox has no `SpeechRecognition`, so the mic is hidden there.
 * xAI marks Chat Completions as legacy in favour of the Responses API. We use Chat Completions for OpenAI-compatible tool calling, as requested. Moving to Responses only changes the proxy and `createXaiLLM`.
 * Answers from the model's general knowledge ("summarise <book>" with no notes yet) are marked as such but are not verified.
