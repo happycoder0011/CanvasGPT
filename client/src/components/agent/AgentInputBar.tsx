@@ -77,7 +77,7 @@ export function AgentInputBar() {
       <NoteQueueStrip />
       <form
         className={cn(
-          'pointer-events-auto w-full flex items-end gap-2 pl-4 pr-2 py-2 rounded-2xl border shadow-2xl backdrop-blur-md transition-colors',
+          'pointer-events-auto w-full flex items-end gap-2 pl-4 pr-2 py-2 rounded-xl border shadow-sm transition-colors',
           'bg-canvas-surface/95 border-canvas-border focus-within:border-canvas-accent/60',
           locked && 'focus-within:border-canvas-border',
           keyRejected && 'border-red-500/50',
@@ -193,7 +193,7 @@ export function AgentInputBar() {
           type="button"
           data-testid="continue-without-ai"
           onClick={() => setOfflineOk(true)}
-          className="pointer-events-auto text-[11px] text-canvas-muted/80 hover:text-canvas-muted hover:underline"
+          className="pointer-events-auto text-[11px] text-canvas-muted hover:text-canvas-text hover:underline"
         >
           continue without AI
         </button>
@@ -202,7 +202,7 @@ export function AgentInputBar() {
         <div
           data-testid="agent-key-error"
           role="alert"
-          className="pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-red-500/10 border border-red-500/30 text-red-300 flex items-center gap-2"
+          className="pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-800 flex items-center gap-2"
         >
           {rejectedLabel} key was rejected
           <button
@@ -233,7 +233,7 @@ export function AgentInputBar() {
           <span
             key={t.id}
             className={cn('toast-in pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-canvas-surface/80 border border-canvas-border/50 flex items-center gap-2',
-              t.tone === 'error' ? 'text-red-300' : t.tone === 'success' ? 'text-canvas-text' : 'text-canvas-muted')}
+              t.tone === 'error' ? 'text-red-800' : t.tone === 'success' ? 'text-canvas-text' : 'text-canvas-muted')}
           >
             {t.text}
             {t.action && (

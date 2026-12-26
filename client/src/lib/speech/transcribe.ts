@@ -1,5 +1,7 @@
 import type { TranscriptionProvider, TranscriptionSource } from './keys';
 
+import { apiFetch } from '../cloud/turnstile';
+
 export const TRANSCRIBE_ENDPOINT = '/api/agent/transcribe';
 
 export function filenameForAudio(type: string): string {
@@ -26,7 +28,7 @@ export async function transcribeAudio(
   source: TranscriptionSource,
   opts: { language?: string; fetchImpl?: typeof fetch; endpoint?: string } = {},
 ): Promise<string> {
-  const fetchImpl = opts.fetchImpl ?? fetch;
+  const fetchImpl = opts.fetchImpl ?? apiFetch;
   const form = new FormData();
   form.append('file', blob, filenameForAudio(blob.type || 'audio/webm'));
   form.append('model', source.model);

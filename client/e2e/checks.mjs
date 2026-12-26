@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const DDIA_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '../src/lib/pdf/fixtures/ddia.canvasgpt.json');
 
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
-const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/';
+const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/app';
 const OUT = process.argv[2] || '/tmp/canvasgpt-e2e';
 const SAMPLE_PDF = process.env.SAMPLE_PDF || join(OUT, 'sample-export.pdf');
 mkdirSync(OUT, { recursive: true });

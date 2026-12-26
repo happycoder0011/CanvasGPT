@@ -20,7 +20,7 @@ export function Inspector() {
 
   if (selectedConnectionId) {
     return (
-      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg">
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
         <p className="text-canvas-text text-xs font-medium">Connection</p>
         <p className="text-[10px] text-canvas-muted font-mono mt-1">{selectedConnectionId.slice(0, 8)}</p>
         <button
@@ -30,18 +30,18 @@ export function Inspector() {
           <Trash2 className="w-3.5 h-3.5" />
           Delete link
         </button>
-        <p className="mt-2 text-[10px] text-canvas-muted/70">Or press Delete / Backspace</p>
+        <p className="mt-2 text-[10px] text-canvas-muted">Or press Delete / Backspace</p>
       </div>
     );
   }
 
   if (selectedIds.length === 0) {
     return (
-      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg">
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg max-sm:hidden">
         <p className="text-canvas-muted text-xs text-center">
           Select a block to inspect
         </p>
-        <div className="mt-4 space-y-2 text-[10px] text-canvas-muted/70">
+        <div className="mt-4 space-y-2 text-[10px] text-canvas-muted">
           <p>Click a toolbar tool to add a block</p>
           <p>Click a block to edit it</p>
           <p>Connect (L): click two blocks to link them</p>
@@ -55,7 +55,7 @@ export function Inspector() {
 
   if (selectedIds.length > 1) {
     return (
-      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg">
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
         <p className="text-canvas-text text-xs font-medium">{selectedIds.length} blocks selected</p>
       </div>
     );
@@ -78,7 +78,7 @@ export function Inspector() {
   };
 
   return (
-    <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl shadow-lg overflow-hidden">
+    <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl shadow-lg overflow-hidden max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
       {/* Block info */}
       <div className="p-3 border-b border-canvas-border/50">
         <div className="text-xs font-medium text-canvas-text capitalize">{block.type} Block</div>

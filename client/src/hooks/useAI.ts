@@ -3,6 +3,7 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
 import { inlineClaudeKey, useSettingsStore } from '@/stores/settings.store';
 import type { AIRequest, AIAction, AIStreamChunk } from '@/types';
+import { apiFetch } from '@/lib/cloud/turnstile';
 
 export function useAI() {
   const updateBlock = useCanvasStore((s) => s.updateBlock);
@@ -38,7 +39,7 @@ export function useAI() {
         headers['X-API-Key'] = apiKey;
       }
 
-      const response = await fetch('/api/ai/stream', {
+      const response = await apiFetch('/api/ai/stream', {
         method: 'POST',
         headers,
         body: JSON.stringify(request),

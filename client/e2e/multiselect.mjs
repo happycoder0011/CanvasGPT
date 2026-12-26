@@ -1,6 +1,6 @@
 /**
  * Multi-select: Shift/Cmd-click, marquee, group drag, one undo step, delete + undo, Esc, Cmd+A guard, nudge, collapse.
- *   CANVASGPT_URL=http://localhost:5174/ PLAYWRIGHT=... node e2e/multiselect.mjs [outDir]
+ *   CANVASGPT_URL=http://localhost:5174/app PLAYWRIGHT=... node e2e/multiselect.mjs [outDir]
  * Needs the dev store handle (dev server, or a build made with VITE_E2E_HANDLE=1).
  */
 import { mkdirSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { buildFixture, seedCanvas, startMeter, stopMeter } from './perf-lib.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
-const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/';
+const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/app';
 const OUT = process.argv[2] || '/tmp/canvasgpt-multiselect';
 mkdirSync(OUT, { recursive: true });
 const results = [];

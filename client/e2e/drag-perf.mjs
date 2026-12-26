@@ -1,6 +1,6 @@
 /**
  * Drag, interaction-model and performance smoke checks.
- *   CANVASGPT_URL=http://localhost:5174/ node e2e/drag-perf.mjs [outDir]
+ *   CANVASGPT_URL=http://localhost:5174/app node e2e/drag-perf.mjs [outDir]
  * Needs the dev store handle (dev server, or a build made with VITE_E2E_HANDLE=1).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { buildFixture, sleep } from './perf-lib.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
-const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/';
+const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/app';
 const OUT = process.argv[2] || '/tmp/canvasgpt-e2e';
 mkdirSync(OUT, { recursive: true });
 const results = [];

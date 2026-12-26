@@ -50,11 +50,11 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
           code: ({ className: codeClassName, children, ...props }) => {
             const isInline = !codeClassName;
             if (isInline) {
-              return <code className="px-1 py-0.5 rounded bg-canvas-bg/60 text-pink-400 text-xs font-mono">{children}</code>;
+              return <code className="px-1 py-0.5 rounded bg-canvas-bg text-rose-800 text-xs font-mono">{children}</code>;
             }
             return (
               <pre className="bg-canvas-bg/60 rounded-lg p-3 mb-2 overflow-x-auto">
-                <code className="text-xs font-mono text-green-400 leading-relaxed">{children}</code>
+                <code className="text-xs font-mono text-emerald-900 leading-relaxed">{children}</code>
               </pre>
             );
           },

@@ -124,7 +124,7 @@ export function AgentProviderSettings() {
     <form data-testid="agent-settings" className="space-y-2.5" onSubmit={onSave}>
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-canvas-text">Map agent <span className="font-normal text-canvas-muted/70">· the input bar at the bottom</span></span>
-        <span data-testid="agent-key-badge" className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded', configured ? 'bg-green-500/20 text-green-400' : 'bg-canvas-border/30 text-canvas-muted')}>{badge}</span>
+        <span data-testid="agent-key-badge" className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded', configured ? 'bg-emerald-100 text-emerald-800' : 'bg-canvas-border/30 text-canvas-muted')}>{badge}</span>
       </div>
 
       <label className="block text-[10px] text-canvas-muted">
@@ -224,7 +224,7 @@ export function AgentProviderSettings() {
       </p>
 
       {msg && (
-        <p data-testid="agent-settings-msg" role="status" className={cn('text-[11px] flex items-start gap-1.5', msg.tone === 'ok' ? 'text-green-400' : msg.tone === 'error' ? 'text-red-400' : 'text-canvas-muted')}>
+        <p data-testid="agent-settings-msg" role="status" className={cn('text-[11px] flex items-start gap-1.5', msg.tone === 'ok' ? 'text-emerald-800' : msg.tone === 'error' ? 'text-red-700' : 'text-canvas-muted')}>
           {msg.tone === 'ok' && <Check className="w-3.5 h-3.5 shrink-0 mt-px" />}
           <span className="break-words min-w-0">{msg.text}</span>
         </p>

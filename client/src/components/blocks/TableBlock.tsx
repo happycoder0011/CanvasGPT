@@ -106,7 +106,7 @@ export function TableBlock({ block, onChange, isSelected }: TableBlockProps) {
       {isSelected && (
         <div className="flex items-center gap-2 px-2 py-1 border-b border-canvas-border/30 shrink-0">
           <span className="text-[10px] text-canvas-muted">Rows:</span>
-          <button onClick={addRow} className="p-0.5 rounded hover:bg-canvas-border/30 text-cyan-400" title="Add row">
+          <button onClick={addRow} className="p-0.5 rounded hover:bg-canvas-border/30 text-canvas-muted" title="Add row">
             <Plus className="w-3 h-3" />
           </button>
           <button onClick={removeRow} className="p-0.5 rounded hover:bg-canvas-border/30 text-canvas-muted" title="Remove row">
@@ -114,7 +114,7 @@ export function TableBlock({ block, onChange, isSelected }: TableBlockProps) {
           </button>
           <div className="w-px h-3 bg-canvas-border/30" />
           <span className="text-[10px] text-canvas-muted">Cols:</span>
-          <button onClick={addColumn} className="p-0.5 rounded hover:bg-canvas-border/30 text-cyan-400" title="Add column">
+          <button onClick={addColumn} className="p-0.5 rounded hover:bg-canvas-border/30 text-canvas-muted" title="Add column">
             <Plus className="w-3 h-3" />
           </button>
           <button onClick={removeColumn} className="p-0.5 rounded hover:bg-canvas-border/30 text-canvas-muted" title="Remove column">
@@ -139,7 +139,7 @@ export function TableBlock({ block, onChange, isSelected }: TableBlockProps) {
                       key={colIdx}
                       className={`border border-canvas-border/30 px-2 py-1.5 ${
                         isHeader
-                          ? 'bg-canvas-bg/40 text-cyan-400 font-medium'
+                          ? 'bg-canvas-bg/40 text-canvas-text font-medium'
                           : 'text-canvas-text'
                       }`}
                       onDoubleClick={(e) => {

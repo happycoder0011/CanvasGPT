@@ -54,7 +54,7 @@ export function CodeBlock({ block, onChange, isSelected, isEditing = false }: Co
         defaultValue={block.content}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        className="flex-1 w-full bg-transparent text-green-400 font-mono text-xs leading-relaxed p-2 outline-none resize-none"
+        className="flex-1 w-full bg-transparent text-emerald-900 font-mono text-xs leading-relaxed p-2 outline-none resize-none"
         spellCheck={false}
       />
     </div>

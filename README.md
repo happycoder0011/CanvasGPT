@@ -135,6 +135,41 @@ npm run dev
 
 The stack is React 19, TypeScript, Vite, Zustand, Tailwind, IndexedDB (`idb-keyval`), jsPDF and zod, deployed on Cloudflare Pages with Pages Functions (`wrangler.toml` sets `pages_build_output_dir = "dist"`).
 
+`/` is the landing page. `/app` is the canvas. Local canvases stay free and need no login.
+
+### Cloud Sync ($10)
+
+Local canvases work with no backend. Cloud Sync needs a free Cloudflare D1 database and Google OAuth:
+
+1. Create the database (already named `canvasgpt` in `wrangler.toml` once you paste the id):
+   ```bash
+   npx wrangler d1 create canvasgpt
+   npx wrangler d1 migrations apply canvasgpt --remote
+   ```
+2. Bind D1 to the Pages project as `DB` (the `[[d1_databases]]` block in `wrangler.toml`).
+3. In Google Cloud Console, create an OAuth 2.0 Web client. Authorised redirect URI: `https://canvasgpt.pages.dev/api/auth/callback` (and `http://localhost:8788/api/auth/callback` for `wrangler pages dev`).
+4. Set Pages secrets (never commit them):
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `SESSION_SECRET` (long random string)
+   - optional `PRO_ALLOWLIST_EMAILS` (defaults to `sheetalsinghssr@gmail.com,sheetalsinghnew@gmail.com`)
+   - optional `PAYMENT_LINK_URL` for the $10 checkout
+
+If D1 or Google OAuth env vars are missing, the canvas still runs locally and Cloud Sync shows a clean “not configured yet” state.
+
+### Turnstile (about 2 minutes)
+
+1. Cloudflare dashboard → Turnstile → Add widget. Hostname: `canvasgpt.pages.dev` (and `localhost` for local checks).
+2. Copy the site key and secret.
+3. Set Pages env: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Optional `TURNSTILE_HOSTNAMES=canvasgpt.pages.dev`.
+4. Redeploy. Sign-in and the first AI/agent request show the widget; a signed HttpOnly cookie then lasts 2 hours.
+
+If those keys are unset, Turnstile is skipped and local dev still works.
+
+### API guardrails
+
+Every `/api/*` route checks method (`405`), same-origin `Origin` / `Sec-Fetch-Site` on writes, body size (`413` before parsing: 128 KB for `/api/ai` and `/api/agent`, 2 MB for `/api/sync/canvases`), and a per-IP plus per-user burst limit (`429` + `Retry-After`). `/api/sync/*` verifies the HMAC session cookie and Pro/allowlist **before** any D1 read.
+
 ### Tests
 
 ```bash

@@ -16,14 +16,14 @@ function loadMermaid(): Promise<Mermaid> {
   mermaidPromise ??= import('mermaid').then((m) => {
     m.default.initialize({
       startOnLoad: false,
-      theme: 'dark',
+      theme: 'neutral',
       themeVariables: {
-        primaryColor: '#533483',
-        primaryTextColor: '#eaeaea',
-        primaryBorderColor: '#0f3460',
-        lineColor: '#8892a4',
-        secondaryColor: '#16213e',
-        tertiaryColor: '#1a1a2e',
+        primaryColor: '#efeae0',
+        primaryTextColor: '#1c1917',
+        primaryBorderColor: '#ddd6c8',
+        lineColor: '#6f675c',
+        secondaryColor: '#f4f1ea',
+        tertiaryColor: '#fbf9f4',
         fontFamily: 'ui-monospace, monospace',
         fontSize: '12px',
       },
@@ -147,7 +147,7 @@ export function DiagramBlock({ block, onChange, isSelected, isEditing = false }:
     return (
       <div className="w-full h-full flex flex-col">
         <div className="px-2 py-1 border-b border-canvas-border/30 shrink-0">
-          <span className="text-[10px] font-mono text-purple-400 uppercase">editing diagram</span>
+          <span className="text-[10px] font-mono text-canvas-muted uppercase">editing diagram</span>
         </div>
         <textarea
           ref={textareaRef}
@@ -155,7 +155,7 @@ export function DiagramBlock({ block, onChange, isSelected, isEditing = false }:
           onChange={handleChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="flex-1 w-full bg-transparent text-purple-300 font-mono text-xs leading-relaxed p-2 outline-none resize-none"
+          className="flex-1 w-full bg-transparent text-canvas-text font-mono text-xs leading-relaxed p-2 outline-none resize-none"
           placeholder={"graph TD\n  A --> B\n  B --> C"}
           spellCheck={false}
         />

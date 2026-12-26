@@ -1,7 +1,7 @@
 // Drag reproduction: real mouse moves in 8 directions x zoom x pan x grab point x block type.
 // Works locally (dev handle) and on the live site (UI-only: toolbar-added blocks).
 const { chromium } = await import(process.env.PLAYWRIGHT || '/tmp/node_modules/playwright/index.mjs');
-const URL = process.env.CANVASGPT_URL || 'http://localhost:5174/';
+const URL = process.env.CANVASGPT_URL || 'http://localhost:5174/app';
 const live = !!process.env.LIVE;
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();

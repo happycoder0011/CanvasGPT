@@ -2,12 +2,12 @@
  * Real-pointer drag matrix (Playwright). Seeds a realistic canvas through IndexedDB and drags nodes in 8 directions,
  * starting from the title, the body and the rendered text, for text/note/code/diagram nodes, collapsed nodes and
  * overlapping nodes, at zoom 50/75/100/200% and panned; plus slow/fast/one-jump drags, click, double-click and Esc.
- *   CANVASGPT_URL=http://localhost:5173/ PLAYWRIGHT=... node e2e/drag-matrix.mjs
+ *   CANVASGPT_URL=http://localhost:5173/app PLAYWRIGHT=... node e2e/drag-matrix.mjs
  * Pass a URL argument to run it against a deployed site (the production build has no test handle; seeding uses IndexedDB).
  */
 // Realistic canvas (text/note/code/table/diagram, collapsed, overlapping, zoomed, panned).
 const { chromium } = await import(process.env.PLAYWRIGHT || '/tmp/node_modules/playwright/index.mjs');
-const URL = process.argv[2] || process.env.CANVASGPT_URL || 'http://localhost:5173/';
+const URL = process.argv[2] || process.env.CANVASGPT_URL || 'http://localhost:5173/app';
 const SHOT = process.env.DRAG_MATRIX_SHOT || '/tmp/drag-matrix.png';
 const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1400, height: 900 } }); const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
