@@ -46,15 +46,15 @@ export function CodeBlock({ block, onChange, isSelected, isEditing = false }: Co
 
   return (
     <div className="w-full h-full flex flex-col">
-      <div className="flex items-center justify-between px-2 py-1 border-b border-canvas-border/50">
-        <span className="text-[10px] font-mono text-canvas-muted uppercase">{lang}</span>
+      <div className="flex items-center justify-between px-2 py-1 border-b border-canvas-line">
+        <span className="text-xs font-mono text-canvas-muted uppercase">{lang}</span>
       </div>
       <textarea
         ref={ref}
         defaultValue={block.content}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        className="flex-1 w-full bg-transparent text-emerald-900 font-mono text-xs leading-relaxed p-2 outline-none resize-none"
+        className="flex-1 w-full bg-transparent text-emerald-900 font-mono text-xs leading-relaxed p-2 resize-none"
         spellCheck={false}
       />
     </div>

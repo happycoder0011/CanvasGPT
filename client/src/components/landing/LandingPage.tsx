@@ -24,7 +24,7 @@ export function LandingPage() {
 
       <main className="mx-auto max-w-3xl px-6 pb-20 pt-8">
         <p className="text-xs uppercase tracking-[0.18em] text-canvas-muted">Local-first notes</p>
-        <h1 className="mt-3 font-sans text-4xl leading-tight tracking-tight sm:text-5xl">
+        <h1 className="mt-3 font-sans text-4xl leading-tight tracking-tight text-canvas-text sm:text-5xl">
           A quiet canvas for reading, thinking, and linking notes.
         </h1>
         <p className="mt-5 max-w-xl text-base leading-relaxed text-canvas-muted">
@@ -41,7 +41,7 @@ export function LandingPage() {
           >
             Start a free local canvas
           </button>
-          <a href="#pricing" className="rounded-md border border-canvas-border px-4 py-2.5 text-sm text-canvas-text hover:bg-canvas-surface">
+          <a href="#pricing" className="rounded-md border border-canvas-line bg-canvas-surface px-4 py-2.5 text-sm text-canvas-text hover:bg-canvas-bg">
             See pricing
           </a>
         </div>
@@ -77,8 +77,8 @@ export function LandingPage() {
         <section className="mt-16 border-t border-canvas-border pt-8">
           <h2 className="text-lg">Support</h2>
           <p className="mt-2 text-sm leading-relaxed text-canvas-muted">
-            Questions or feedback: <a className="underline" href="mailto:sheetalsinghnew@gmail.com?subject=CanvasGPT%20Support">sheetalsinghnew@gmail.com</a>.
-            Built by <a className="underline" href="https://sheetal.live">Sheetal</a>.
+            Questions or feedback: <a className="text-canvas-link underline hover:text-canvas-text" href="mailto:sheetalsinghnew@gmail.com?subject=CanvasGPT%20Support">sheetalsinghnew@gmail.com</a>.
+            Built by <a className="text-canvas-link underline hover:text-canvas-text" href="https://sheetal.live">Sheetal</a>.
           </p>
         </section>
       </main>

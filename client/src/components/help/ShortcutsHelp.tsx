@@ -75,7 +75,7 @@ export function ShortcutsHelp() {
     <div
       data-testid="help-dialog"
       data-camera-ui="true"
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50"
       onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) setOpen(false); }}
       onWheel={(e) => e.stopPropagation()}
     >
@@ -88,7 +88,7 @@ export function ShortcutsHelp() {
         </div>
         {HELP_SECTIONS.map((sec) => (
           <section key={sec.title} data-testid={sec.testId} className="mb-4 last:mb-0">
-            <h3 className="text-[10px] uppercase tracking-wider text-canvas-muted mb-1.5">{sec.title}</h3>
+            <h3 className="text-xs uppercase tracking-wider text-canvas-muted mb-1.5">{sec.title}</h3>
             <dl className="grid grid-cols-[minmax(0,15rem)_1fr] gap-x-4 gap-y-1 text-xs">
               {sec.rows.map((r) => (
                 <React.Fragment key={r.keys}>

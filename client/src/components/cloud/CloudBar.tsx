@@ -81,7 +81,7 @@ export function CloudBar() {
           type="button"
           data-testid="cloud-sync"
           onClick={() => void sync()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-canvas-border bg-canvas-surface px-2.5 py-1.5 text-[11px] text-canvas-muted hover:text-canvas-text"
+          className="inline-flex items-center gap-1.5 rounded-md border border-canvas-border bg-canvas-surface px-2.5 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
           title="Cloud Sync"
         >
           <Cloud className="h-3.5 w-3.5" />
@@ -92,8 +92,8 @@ export function CloudBar() {
             type="button"
             data-testid="cloud-logout"
             onClick={() => void logoutCloud().then(refresh)}
-            className="inline-flex items-center gap-1 rounded-md border border-canvas-border bg-canvas-surface px-2 py-1.5 text-[11px] text-canvas-muted hover:text-canvas-text"
-            title={status.user.email}
+            className="inline-flex items-center gap-1 rounded-md border border-canvas-border bg-canvas-surface px-2 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
+            title={`Sign out (${status.user.email})`} aria-label="Sign out"
           >
             <LogOut className="h-3.5 w-3.5" />
           </button>
@@ -102,7 +102,7 @@ export function CloudBar() {
             type="button"
             data-testid="google-signin"
             onClick={() => void signIn()}
-            className="rounded-md border border-canvas-border bg-canvas-surface px-2.5 py-1.5 text-[11px] text-canvas-muted hover:text-canvas-text"
+            className="rounded-md border border-canvas-border bg-canvas-surface px-2.5 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
           >
             Sign in
           </button>
@@ -111,7 +111,7 @@ export function CloudBar() {
           type="button"
           data-testid="open-landing"
           onClick={() => navigate('/')}
-          className="rounded-md px-2 py-1.5 text-[11px] text-canvas-muted hover:text-canvas-text"
+          className="rounded-md px-2 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
         >
           About
         </button>

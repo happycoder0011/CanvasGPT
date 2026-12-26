@@ -89,19 +89,19 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-canvas-border/50">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-canvas-line">
         <div className="flex items-center gap-2">
           <Sparkles className="w-3.5 h-3.5 text-canvas-accent" />
           <span className="text-xs font-medium text-canvas-text">AI Edit</span>
           {chat.selectedContent && (
-            <span className="text-[10px] text-canvas-muted px-1.5 py-0.5 bg-canvas-accent/10 rounded">
+            <span className="text-xs text-canvas-muted px-1.5 py-0.5 bg-canvas-accent/10 rounded">
               {chat.selectedContent.length > 40
                 ? chat.selectedContent.slice(0, 40) + '...'
                 : chat.selectedContent}
             </span>
           )}
         </div>
-        <button
+        <button aria-label="Close inline chat"
           onClick={() => closeChat(chat.id)}
           className="p-1 rounded hover:bg-canvas-border/50 text-canvas-muted hover:text-canvas-text transition-colors"
         >
@@ -145,7 +145,7 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
                 setPrompt(action.prompt);
                 inputRef.current?.focus();
               }}
-              className="text-[10px] px-2 py-1 rounded-md bg-canvas-accent/10 text-canvas-muted hover:text-canvas-text hover:bg-canvas-accent/20 transition-colors"
+              className="text-xs px-2 py-1 rounded-md bg-canvas-accent/10 text-canvas-muted hover:text-canvas-text hover:bg-canvas-accent/20 transition-colors"
             >
               {action.label}
             </button>
@@ -154,7 +154,7 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
       )}
 
       {/* Input */}
-      <form onSubmit={handleSubmit} className="p-2 border-t border-canvas-border/50">
+      <form onSubmit={handleSubmit} className="p-2 border-t border-canvas-line">
         <div className="flex items-center gap-2">
           <input
             ref={inputRef}
@@ -163,7 +163,7 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={chat.status === 'streaming' ? 'AI is thinking...' : 'Ask AI to edit...'}
             disabled={chat.status === 'streaming'}
-            className="flex-1 bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/50 disabled:opacity-50"
+            className="flex-1 bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 border border-canvas-line focus:border-canvas-accent/50 placeholder:text-canvas-muted disabled:opacity-50"
             onKeyDown={(e) => e.stopPropagation()}
           />
           {chat.status === 'streaming' ? (
@@ -173,12 +173,12 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
               type="button"
               onClick={handleApplyAndClose}
               className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors"
-              title="Accept & close"
+              title="Accept & close" aria-label="Accept and close"
             >
               <Check className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <button
+            <button aria-label="Send"
               type="submit"
               disabled={!prompt.trim()}
               className="p-1.5 rounded-lg bg-canvas-accent/20 text-canvas-accent hover:bg-canvas-accent/30 transition-colors disabled:opacity-30"

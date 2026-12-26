@@ -60,26 +60,29 @@ export function ApiKeyModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
       onClick={() => setShowSettings(false)}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
         className="w-[440px] max-h-[92vh] overflow-y-auto bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === 'Escape' && setShowSettings(false)}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-canvas-border/50">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-canvas-line">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center">
               <Key className="w-4 h-4 text-canvas-accent" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-canvas-text">AI Settings</h2>
-              <p className="text-[10px] text-canvas-muted">Your provider and key for the map agent and inline AI</p>
+              <p className="text-xs text-canvas-muted">Your provider and key for the map agent and inline AI</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close settings"
             type="button"
             data-testid="settings-close"
             onClick={() => setShowSettings(false)}
@@ -96,7 +99,7 @@ export function ApiKeyModal() {
           <section data-testid="inline-ai-settings" aria-labelledby="inline-ai-title" className="space-y-3 pt-3 border-t border-canvas-border/30">
           <div>
             <h3 id="inline-ai-title" className="text-xs font-medium text-canvas-text">Inline AI (Cmd+K on a block)</h3>
-            <p className="text-[10px] text-canvas-muted/70 mt-0.5">Quick edits and questions on a single block. Separate from the map agent above, except that a Claude key is shared: saving it in either place serves both.</p>
+            <p className="text-xs text-canvas-muted mt-0.5">Quick edits and questions on a single block. Separate from the map agent above, except that a Claude key is shared: saving it in either place serves both.</p>
           </div>
           {/* Provider toggle */}
           <div className="space-y-2">
@@ -121,9 +124,9 @@ export function ApiKeyModal() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className={cn('text-xs font-medium', provider === id ? 'text-canvas-text' : 'text-canvas-muted')}>{label}</span>
-                    <span className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded', badgeColor)}>{badge}</span>
+                    <span className={cn('text-xs font-bold px-1.5 py-0.5 rounded', badgeColor)}>{badge}</span>
                   </div>
-                  <p className="text-[10px] text-canvas-muted/70 mt-0.5">{desc}</p>
+                  <p className="text-xs text-canvas-muted mt-0.5">{desc}</p>
                 </div>
                 <div className={cn(
                   'w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors',
@@ -140,7 +143,7 @@ export function ApiKeyModal() {
             <form onSubmit={handleSave} className="space-y-3 pt-2 border-t border-canvas-border/30">
               {/* Current key status */}
               {apiKey && sharedFromAgent && (
-                <p data-testid="inline-key-shared" className="text-[10px] text-canvas-muted/80">Using the Claude key saved under Map agent.</p>
+                <p data-testid="inline-key-shared" className="text-xs text-canvas-muted">Using the Claude key saved under Map agent.</p>
               )}
               {apiKey && (
                 <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-green-500/5 border border-green-500/20">
@@ -151,7 +154,7 @@ export function ApiKeyModal() {
                   <button
                     type="button"
                     onClick={clearApiKey}
-                    className="text-[10px] text-red-400 hover:text-red-300 transition-colors"
+                    className="text-xs text-red-700 hover:text-red-700 transition-colors"
                   >
                     Remove
                   </button>
@@ -169,7 +172,7 @@ export function ApiKeyModal() {
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder="sk-ant-..."
-                    className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2.5 pr-10 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
+                    className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2.5 pr-10 border border-canvas-line focus:border-canvas-accent/50 placeholder:text-canvas-muted font-mono"
                     onKeyDown={(e) => e.stopPropagation()}
                   />
                   <button
@@ -182,7 +185,7 @@ export function ApiKeyModal() {
                 </div>
               </div>
 
-              <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
+              <p className="text-xs text-canvas-muted leading-relaxed">
                 Your key is stored in localStorage and proxied through our edge function.
                 It never touches a database.
               </p>
@@ -200,7 +203,7 @@ export function ApiKeyModal() {
           {/* Gemini info */}
           {provider === 'gemini-free' && (
             <div className="pt-2 border-t border-canvas-border/30">
-              <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
+              <p className="text-xs text-canvas-muted leading-relaxed">
                 Uses Google Gemini 2.0 Flash via a shared server key. Free with rate limits (15 req/min).
                 For unlimited usage, switch to Claude with your own key.
               </p>
@@ -253,18 +256,18 @@ function VoiceSettings() {
     <div data-testid="voice-settings" className="space-y-2.5 pt-3 border-t border-canvas-border/30">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-canvas-text">Voice</span>
-        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-canvas-border/30 text-canvas-muted">
+        <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-canvas-border/30 text-canvas-muted">
           {model.label} · ~{model.approxMB} MB
         </span>
       </div>
-      <label className="block text-[10px] text-canvas-muted">
+      <label className="block text-xs text-canvas-muted">
         Language
         <select
           data-testid="dictation-lang"
           aria-label="Dictation language"
           value={langs.includes(dictationLang) ? dictationLang : 'en-US'}
           onChange={(e) => setDictationLang(e.target.value)}
-          className="mt-1 w-full bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50"
+          className="mt-1 w-full bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 border border-canvas-line focus:border-canvas-accent/50"
         >
           {langs.map((code) => (
             <option key={code} value={code}>
@@ -274,7 +277,7 @@ function VoiceSettings() {
         </select>
       </label>
       <div>
-        <span className="block text-[10px] text-canvas-muted mb-1">Voice model</span>
+        <span className="block text-xs text-canvas-muted mb-1">Voice model</span>
         <div className="flex gap-2" data-testid="voice-quality" role="group" aria-label="Voice model">
           {([
             { id: 'fast' as VoiceQuality, label: 'Fast', hint: 'On-device, smaller download' },
@@ -293,15 +296,15 @@ function VoiceSettings() {
               )}
             >
               <span className={cn('block text-xs font-medium', voiceQuality === opt.id ? 'text-canvas-text' : 'text-canvas-muted')}>{opt.label}</span>
-              <span className="block text-[10px] text-canvas-muted/70 mt-0.5">{opt.hint}</span>
+              <span className="block text-xs text-canvas-muted mt-0.5">{opt.hint}</span>
             </button>
           ))}
         </div>
       </div>
-      <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
+      <p className="text-xs text-canvas-muted leading-relaxed">
         Chrome and Safari use built-in speech recognition for free. Brave (and other browsers) transcribe on this device — the first use downloads a model from Hugging Face and caches it. The Grok key is never used for voice. On a Mac you can also press Fn twice for system dictation.
       </p>
-      <label className="flex items-start gap-2 text-[11px] text-canvas-muted cursor-pointer">
+      <label className="flex items-start gap-2 text-xs text-canvas-muted cursor-pointer">
         <input
           data-testid="cloud-transcription"
           type="checkbox"
@@ -322,7 +325,7 @@ function VoiceSettings() {
               value={openai}
               onChange={(e) => setOpenai(e.target.value)}
               placeholder={savedOpenai ? `OpenAI key …${savedOpenai.slice(-4)}` : 'OpenAI key (sk-…)'}
-              className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
+              className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 border border-canvas-line focus:border-canvas-accent/50 placeholder:text-canvas-muted font-mono"
               onKeyDown={(e) => e.stopPropagation()}
             />
           </div>
@@ -334,7 +337,7 @@ function VoiceSettings() {
               value={groq}
               onChange={(e) => setGroq(e.target.value)}
               placeholder={savedGroq ? `Groq key …${savedGroq.slice(-4)}` : 'Groq key (gsk-…)'}
-              className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
+              className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 border border-canvas-line focus:border-canvas-accent/50 placeholder:text-canvas-muted font-mono"
               onKeyDown={(e) => e.stopPropagation()}
             />
           </div>

@@ -20,28 +20,28 @@ export function Inspector() {
 
   if (selectedConnectionId) {
     return (
-      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface border border-canvas-border rounded-xl p-4 shadow-lg max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
         <p className="text-canvas-text text-xs font-medium">Connection</p>
-        <p className="text-[10px] text-canvas-muted font-mono mt-1">{selectedConnectionId.slice(0, 8)}</p>
+        <p className="text-xs text-canvas-muted font-mono mt-1">{selectedConnectionId.slice(0, 8)}</p>
         <button
           onClick={() => removeConnection(selectedConnectionId)}
-          className="mt-3 w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
+          className="mt-3 w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-500/10 transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />
           Delete link
         </button>
-        <p className="mt-2 text-[10px] text-canvas-muted">Or press Delete / Backspace</p>
+        <p className="mt-2 text-xs text-canvas-muted">Or press Delete / Backspace</p>
       </div>
     );
   }
 
   if (selectedIds.length === 0) {
     return (
-      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg max-sm:hidden">
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface border border-canvas-border rounded-xl p-4 shadow-lg max-sm:hidden">
         <p className="text-canvas-muted text-xs text-center">
           Select a block to inspect
         </p>
-        <div className="mt-4 space-y-2 text-[10px] text-canvas-muted">
+        <div className="mt-4 space-y-2 text-xs text-canvas-muted">
           <p>Click a toolbar tool to add a block</p>
           <p>Click a block to edit it</p>
           <p>Connect (L): click two blocks to link them</p>
@@ -55,7 +55,7 @@ export function Inspector() {
 
   if (selectedIds.length > 1) {
     return (
-      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl p-4 shadow-lg max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
+      <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface border border-canvas-border rounded-xl p-4 shadow-lg max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
         <p className="text-canvas-text text-xs font-medium">{selectedIds.length} blocks selected</p>
       </div>
     );
@@ -78,29 +78,29 @@ export function Inspector() {
   };
 
   return (
-    <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl shadow-lg overflow-hidden max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
+    <div className="absolute right-4 top-20 z-30 w-56 bg-canvas-surface border border-canvas-border rounded-xl shadow-lg overflow-hidden max-sm:top-auto max-sm:bottom-28 max-sm:right-3 max-sm:w-[min(14rem,calc(100vw-1.5rem))]">
       {/* Block info */}
-      <div className="p-3 border-b border-canvas-border/50">
+      <div className="p-3 border-b border-canvas-line">
         <div className="text-xs font-medium text-canvas-text capitalize">{block.type} Block</div>
-        <div className="text-[10px] text-canvas-muted font-mono mt-1">{block.id.slice(0, 8)}</div>
+        <div className="text-xs text-canvas-muted font-mono mt-1">{block.id.slice(0, 8)}</div>
       </div>
 
       {/* Position / Size */}
-      <div className="p-3 border-b border-canvas-border/50 grid grid-cols-2 gap-2">
+      <div className="p-3 border-b border-canvas-line grid grid-cols-2 gap-2">
         <div>
-          <label className="text-[10px] text-canvas-muted">X</label>
+          <label className="text-xs text-canvas-muted">X</label>
           <div className="text-xs text-canvas-text font-mono">{Math.round(block.position.x)}</div>
         </div>
         <div>
-          <label className="text-[10px] text-canvas-muted">Y</label>
+          <label className="text-xs text-canvas-muted">Y</label>
           <div className="text-xs text-canvas-text font-mono">{Math.round(block.position.y)}</div>
         </div>
         <div>
-          <label className="text-[10px] text-canvas-muted">W</label>
+          <label className="text-xs text-canvas-muted">W</label>
           <div className="text-xs text-canvas-text font-mono">{Math.round(block.size.width)}</div>
         </div>
         <div>
-          <label className="text-[10px] text-canvas-muted">H</label>
+          <label className="text-xs text-canvas-muted">H</label>
           <div className="text-xs text-canvas-text font-mono">{Math.round(block.size.height)}</div>
         </div>
       </div>
@@ -137,7 +137,7 @@ export function Inspector() {
         </button>
         <button
           onClick={() => useCanvasStore.getState().deleteBlock(blockId)}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
+          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-500/10 transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />
           Delete

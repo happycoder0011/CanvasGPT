@@ -9,7 +9,7 @@ function Option({ title, desc, onClick, autoFocus }: { title: string; desc: stri
   return (
     <button autoFocus={autoFocus} onClick={onClick} className="text-left p-3 rounded-xl border border-canvas-border hover:border-canvas-accent/60 bg-canvas-bg/40">
       <div className="text-xs font-medium text-canvas-text">{title}</div>
-      <div className="text-[10px] text-canvas-muted mt-0.5">{desc}</div>
+      <div className="text-xs text-canvas-muted mt-0.5">{desc}</div>
     </button>
   );
 }
@@ -21,7 +21,7 @@ export function ImportDialog() {
   if (!pending) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={close}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50" onClick={close}>
       <div
         role="dialog"
         aria-label="Import"
@@ -43,7 +43,7 @@ function Header({ title, sub, close }: { title: string; sub: string; close: () =
         <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center"><FileUp className="w-4 h-4 text-canvas-accent" /></div>
         <div>
           <h2 className="text-sm font-semibold text-canvas-text">{title}</h2>
-          <p className="text-[11px] text-canvas-muted">{sub}</p>
+          <p className="text-xs text-canvas-muted">{sub}</p>
         </div>
       </div>
       <button onClick={close} aria-label="Cancel import" className="p-1 rounded-lg text-canvas-muted hover:text-canvas-text"><X className="w-4 h-4" /></button>
@@ -87,7 +87,7 @@ function WorkspaceImport({ p, close }: { p: Extract<PendingImport, { kind: 'work
   return (
     <>
       <Header close={close} title={`Import “${f.name}”`} sub={`${canvases} canvases · ${folders} folders · exported ${new Date(f.exportedAt).toLocaleString()}`} />
-      <p className="text-[11px] text-canvas-muted">The folders and canvases are recreated in a new top-level folder. Nothing existing is changed.</p>
+      <p className="text-xs text-canvas-muted">The folders and canvases are recreated in a new top-level folder. Nothing existing is changed.</p>
       <div className="grid grid-cols-1 gap-2">
         <Option autoFocus title="Import into the sidebar" desc="Adds a new folder with everything inside." onClick={() => void run()} />
       </div>

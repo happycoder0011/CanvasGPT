@@ -51,7 +51,7 @@ export function beginMarquee(e: PointerEvent, root: HTMLElement, additive: boole
       box = document.createElement('div');
       box.dataset.testid = 'marquee';
       box.setAttribute('data-testid', 'marquee');
-      box.className = 'absolute left-0 top-0 pointer-events-none z-30 rounded-sm border border-violet-400 bg-violet-400/10';
+      box.className = 'absolute left-0 top-0 pointer-events-none z-30 rounded-sm border border-canvas-link bg-canvas-link/10';
       root.appendChild(box);
       document.documentElement.dataset.marquee = '1';
     }

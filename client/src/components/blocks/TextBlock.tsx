@@ -96,7 +96,7 @@ export function TextBlock({ block, onChange, isSelected, isEditing = false }: Te
         onChange={handleChange}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
-        className="w-full h-full bg-transparent text-canvas-text text-sm leading-relaxed outline-none resize-none"
+        className="w-full h-full bg-transparent text-canvas-text text-sm leading-relaxed resize-none"
         placeholder="Type markdown here... (supports **bold**, *italic*, `code`, $math$, tables, etc.)"
         spellCheck={false}
       />
@@ -117,7 +117,7 @@ export function TextBlock({ block, onChange, isSelected, isEditing = false }: Te
       {block.content ? (
         <MarkdownRenderer content={block.content} />
       ) : (
-        <p className="text-canvas-muted/50 text-sm italic">Click to edit...</p>
+        <p className="text-canvas-muted text-sm italic">Click to edit...</p>
       )}
     </div>
   );

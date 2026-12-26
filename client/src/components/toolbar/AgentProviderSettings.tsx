@@ -123,11 +123,11 @@ export function AgentProviderSettings() {
   return (
     <form data-testid="agent-settings" className="space-y-2.5" onSubmit={onSave}>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-canvas-text">Map agent <span className="font-normal text-canvas-muted/70">· the input bar at the bottom</span></span>
-        <span data-testid="agent-key-badge" className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded', configured ? 'bg-emerald-100 text-emerald-800' : 'bg-canvas-border/30 text-canvas-muted')}>{badge}</span>
+        <span className="text-xs font-medium text-canvas-text">Map agent <span className="font-normal text-canvas-muted">· the input bar at the bottom</span></span>
+        <span data-testid="agent-key-badge" className={cn('text-xs font-bold px-1.5 py-0.5 rounded', configured ? 'bg-emerald-100 text-emerald-800' : 'bg-canvas-border/30 text-canvas-muted')}>{badge}</span>
       </div>
 
-      <label className="block text-[10px] text-canvas-muted">
+      <label className="block text-xs text-canvas-muted">
         Provider
         <select
           data-testid="provider-select"
@@ -135,7 +135,7 @@ export function AgentProviderSettings() {
           value={provider}
           onChange={(e) => isProviderId(e.target.value) && load(e.target.value)}
           onKeyDown={(e) => e.stopPropagation()}
-          className="mt-1 w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50"
+          className="mt-1 w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 border border-canvas-line focus:border-canvas-accent/50"
         >
           {PROVIDERS.map((p) => (
             <option key={p.id} value={p.id}>{p.label}{isProviderConfigured(p.id, state) ? ' ✓' : ''}</option>
@@ -152,11 +152,11 @@ export function AgentProviderSettings() {
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder={info.local ? info.baseUrl : 'https://api.example.com/v1'}
             spellCheck={false}
-            className={cn('w-full bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 outline-none border font-mono', urlProblem ? 'border-red-500/60' : 'border-canvas-border/50 focus:border-canvas-accent/50')}
+            className={cn('w-full bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 border font-mono', urlProblem ? 'border-red-500/60' : 'border-canvas-line focus:border-canvas-accent/50')}
             onKeyDown={(e) => e.stopPropagation()}
           />
-          {urlProblem && <p data-testid="base-url-error" role="alert" className="text-[10px] text-red-400 mt-1">{urlProblem}</p>}
-          {info.local && <p className="text-[10px] text-canvas-muted/60 mt-1">Called straight from your browser. Allow this page's origin in the server (e.g. OLLAMA_ORIGINS).</p>}
+          {urlProblem && <p data-testid="base-url-error" role="alert" className="text-xs text-red-700 mt-1">{urlProblem}</p>}
+          {info.local && <p className="text-xs text-canvas-muted mt-1">Called straight from your browser. Allow this page's origin in the server (e.g. OLLAMA_ORIGINS).</p>}
         </div>
       )}
 
@@ -172,7 +172,7 @@ export function AgentProviderSettings() {
             onChange={(e) => setKey(e.target.value)}
             placeholder={storedKey ? `Replace key (${info.keyPlaceholder})` : info.keyPlaceholder}
             autoComplete="off"
-            className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 pr-10 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 placeholder:text-canvas-muted/40 font-mono"
+            className="w-full bg-canvas-bg/50 text-canvas-text text-sm rounded-lg px-3 py-2 pr-10 border border-canvas-line focus:border-canvas-accent/50 placeholder:text-canvas-muted font-mono"
             onKeyDown={(e) => e.stopPropagation()}
           />
           <button type="button" aria-label={reveal ? 'Hide key' : 'Show key'} onClick={() => setReveal(!reveal)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-canvas-muted hover:text-canvas-text">
@@ -190,7 +190,7 @@ export function AgentProviderSettings() {
           onChange={(e) => setModel(e.target.value)}
           placeholder="Model id"
           spellCheck={false}
-          className="flex-1 min-w-0 bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 outline-none border border-canvas-border/50 focus:border-canvas-accent/50 font-mono"
+          className="flex-1 min-w-0 bg-canvas-bg/50 text-canvas-text text-xs rounded-lg px-3 py-2 border border-canvas-line focus:border-canvas-accent/50 font-mono"
           onKeyDown={(e) => e.stopPropagation()}
         />
         <datalist id="agent-model-options" data-testid="agent-model-options">
@@ -201,14 +201,14 @@ export function AgentProviderSettings() {
           data-testid="fetch-models"
           onClick={onFetch}
           disabled={busy !== null}
-          className="px-3 py-2 rounded-lg text-[11px] text-canvas-text border border-canvas-border/50 hover:bg-canvas-border/30 disabled:opacity-40"
+          className="px-3 py-2 rounded-lg text-xs text-canvas-text border border-canvas-line hover:bg-canvas-border/30 disabled:opacity-40"
           title="Load the provider's model list"
         >
           {busy === 'models' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Models'}
         </button>
       </div>
 
-      <details className="text-[10px] text-canvas-muted">
+      <details className="text-xs text-canvas-muted">
         <summary className="cursor-pointer select-none">Advanced</summary>
         <label className="mt-1.5 flex items-start gap-2">
           <input data-testid="prompt-mode" type="checkbox" checked={promptMode} onChange={(e) => setPromptMode(e.target.checked)} className="mt-0.5" />
@@ -216,7 +216,7 @@ export function AgentProviderSettings() {
         </label>
       </details>
 
-      <p className="text-[10px] text-canvas-muted/60 leading-relaxed">
+      <p className="text-xs text-canvas-muted leading-relaxed">
         {info.local
           ? `${info.label} runs on your machine; nothing goes through the app server.`
           : 'Your key is stored only in this browser (localStorage) and sent with each request through the app proxy to the provider. It is never stored on the server.'}
@@ -224,7 +224,7 @@ export function AgentProviderSettings() {
       </p>
 
       {msg && (
-        <p data-testid="agent-settings-msg" role="status" className={cn('text-[11px] flex items-start gap-1.5', msg.tone === 'ok' ? 'text-emerald-800' : msg.tone === 'error' ? 'text-red-700' : 'text-canvas-muted')}>
+        <p data-testid="agent-settings-msg" role="status" className={cn('text-xs flex items-start gap-1.5', msg.tone === 'ok' ? 'text-emerald-800' : msg.tone === 'error' ? 'text-red-700' : 'text-canvas-muted')}>
           {msg.tone === 'ok' && <Check className="w-3.5 h-3.5 shrink-0 mt-px" />}
           <span className="break-words min-w-0">{msg.text}</span>
         </p>
@@ -237,13 +237,13 @@ export function AgentProviderSettings() {
           data-testid="test-connection"
           onClick={onTest}
           disabled={busy !== null}
-          className="px-3 py-2 rounded-lg text-xs text-canvas-text border border-canvas-border/50 hover:bg-canvas-border/30 disabled:opacity-40 flex items-center gap-1.5"
+          className="px-3 py-2 rounded-lg text-xs text-canvas-text border border-canvas-line hover:bg-canvas-border/30 disabled:opacity-40 flex items-center gap-1.5"
         >
           {busy === 'test' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plug className="w-3.5 h-3.5" />}
           Test connection
         </button>
         {storedKey && (
-          <button type="button" data-testid="agent-remove-key" onClick={() => { setProviderKey(provider, ''); setMsg({ tone: 'info', text: 'Key removed' }); }} className="px-3 py-2 rounded-lg text-[11px] text-red-400 hover:bg-red-500/10">Remove key</button>
+          <button type="button" data-testid="agent-remove-key" onClick={() => { setProviderKey(provider, ''); setMsg({ tone: 'info', text: 'Key removed' }); }} className="px-3 py-2 rounded-lg text-xs text-red-700 hover:bg-red-500/10">Remove key</button>
         )}
       </div>
     </form>

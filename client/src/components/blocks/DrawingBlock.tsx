@@ -19,7 +19,7 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
   const containerRef = useRef<HTMLDivElement>(null);
   const isDrawing = useRef(false);
   const lastPoint = useRef<Point | null>(null);
-  const [color, setColor] = useState('#9a3412');
+  const [color, setColor] = useState('#18181B');
   const [strokeWidth, setStrokeWidth] = useState(2);
 
   // Paint the saved drawing, scaled to the current block size.
@@ -103,7 +103,7 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
     onChange('');
   }, [onChange]);
 
-  const colors = ['#9a3412', '#2f3a34', '#3b82f6', '#3f6212', '#a16207', '#c2410c', '#1c1917', '#78716c'];
+  const colors = ['#18181B', '#1D4ED8', '#B91C1C', '#15803D', '#A16207', '#C2410C', '#3F3F46', '#71717A'];
 
   return (
     <div ref={containerRef} className="w-full h-full flex flex-col">
@@ -112,20 +112,24 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
         {colors.map((c) => (
           <button
             key={c}
+            type="button"
+            aria-label={`Pen colour ${c}`}
+            aria-pressed={color === c}
             onClick={() => setColor(c)}
-            className="w-4 h-4 rounded-full border border-canvas-border/30 transition-transform"
+            className="w-4 h-4 rounded-full border border-canvas-line transition-transform"
             style={{
               backgroundColor: c,
               transform: color === c ? 'scale(1.3)' : 'scale(1)',
-              boxShadow: color === c ? `0 0 0 2px ${c}40` : 'none',
+              boxShadow: color === c ? '0 0 0 2px #FFFFFF, 0 0 0 4px #1D4ED8' : 'none',
             }}
           />
         ))}
         <div className="w-px h-3 bg-canvas-border/30 mx-0.5" />
         <select
+          aria-label="Pen stroke width"
           value={strokeWidth}
           onChange={(e) => setStrokeWidth(Number(e.target.value))}
-          className="bg-transparent text-[10px] text-canvas-muted outline-none cursor-pointer"
+          className="bg-transparent text-xs text-canvas-muted cursor-pointer"
         >
           <option value="1">1px</option>
           <option value="2">2px</option>
@@ -134,8 +138,8 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
         </select>
         <button
           onClick={handleClear}
-          className="ml-auto p-0.5 rounded text-canvas-muted hover:text-red-400 transition-colors"
-          title="Clear"
+          className="ml-auto p-0.5 rounded text-canvas-muted hover:text-red-700 transition-colors"
+          title="Clear" aria-label="Clear drawing"
         >
           <Eraser className="w-3 h-3" />
         </button>

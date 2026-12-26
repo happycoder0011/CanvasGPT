@@ -87,7 +87,7 @@ export function NoteBlock({ block, onChange, isSelected, isEditing = false }: No
         onChange={handleChange}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
-        className="w-full h-full bg-amber-50 text-canvas-text text-sm leading-relaxed p-1 outline-none resize-none rounded"
+        className="w-full h-full bg-canvas-mark text-canvas-text text-sm leading-relaxed p-1 resize-none rounded"
         placeholder="Quick note..."
         spellCheck={false}
       />
@@ -111,7 +111,7 @@ export function NoteBlock({ block, onChange, isSelected, isEditing = false }: No
           className="[&_p]:text-canvas-text [&_h1]:text-canvas-text [&_h2]:text-canvas-text [&_h3]:text-canvas-text [&_li]:text-canvas-text"
         />
       ) : (
-        <p className="text-canvas-muted/70 text-sm italic">Click to edit...</p>
+        <p className="text-canvas-muted text-sm italic">Click to edit...</p>
       )}
     </div>
   );

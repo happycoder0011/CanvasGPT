@@ -102,13 +102,13 @@ function Picker({ block, side }: { block: Block; side: HandleSide }) {
   return (
     <div
       data-node-picker="true"
-      className="absolute z-30 w-[220px] p-2 rounded-xl bg-canvas-surface/95 border border-canvas-border shadow-chat backdrop-blur"
+      className="absolute z-30 w-[220px] p-2 rounded-xl bg-canvas-surface border border-canvas-border shadow-chat"
       style={pos}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
-      <div className="px-1 pb-1 text-[10px] uppercase tracking-wider text-canvas-muted">Reading notes</div>
+      <div className="px-1 pb-1 text-xs uppercase tracking-wider text-canvas-muted">Reading notes</div>
       <div className="grid grid-cols-2 gap-1">
         {NOTE_TAXONOMY.map((k) => (
           <button
@@ -116,14 +116,14 @@ function Picker({ block, side }: { block: Block; side: HandleSide }) {
             type="button"
             data-pick={k}
             onClick={() => choose(k)}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-canvas-text hover:bg-canvas-border/40 text-left"
+            className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-canvas-text hover:bg-canvas-border/40 text-left"
           >
             <span className="w-4 text-center" style={{ color: KIND_META[k].color }}>{KIND_META[k].glyph}</span>
             {KIND_META[k].label}
           </button>
         ))}
       </div>
-      <div className="px-1 pt-2 pb-1 text-[10px] uppercase tracking-wider text-canvas-muted">Blocks</div>
+      <div className="px-1 pt-2 pb-1 text-xs uppercase tracking-wider text-canvas-muted">Blocks</div>
       <div className="grid grid-cols-3 gap-1">
         {BLOCK_CHOICES.map(({ type, label }) => (
           <button
@@ -131,7 +131,7 @@ function Picker({ block, side }: { block: Block; side: HandleSide }) {
             type="button"
             data-pick={`block:${type}`}
             onClick={() => choose(type)}
-            className="px-2 py-1 rounded-md text-[11px] text-canvas-text hover:bg-canvas-border/40"
+            className="px-2 py-1 rounded-md text-xs text-canvas-text hover:bg-canvas-border/40"
           >
             {label}
           </button>

@@ -149,7 +149,7 @@ export function Toolbar() {
   };
 
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 max-sm:top-16 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:items-stretch">
+    <div role="toolbar" aria-label="Canvas tools" className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 max-sm:top-16 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:items-stretch">
       <div className="flex items-center gap-1 px-2 py-1.5 bg-canvas-surface border border-canvas-border rounded-lg shadow-sm max-sm:overflow-x-auto max-sm:max-w-full">
         {tools.map(({ mode, icon: Icon, label }) => (
           <button
@@ -163,6 +163,7 @@ export function Toolbar() {
             )}
             title={label}
             aria-label={label}
+            aria-pressed={activeTool === mode}
           >
             <Icon className="w-4 h-4" />
           </button>
@@ -186,14 +187,14 @@ export function Toolbar() {
         <button
           onClick={cameraActions.zoomIn}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Zoom in (⌘ +)"
+          title="Zoom in (⌘ +)" aria-label="Zoom in"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
         <button
           onClick={cameraActions.zoomOut}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Zoom out (⌘ −)"
+          title="Zoom out (⌘ −)" aria-label="Zoom out"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
@@ -234,7 +235,7 @@ export function Toolbar() {
         <button
           onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Reset view"
+          title="Reset view" aria-label="Reset view"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -250,7 +251,7 @@ export function Toolbar() {
       </div>
 
       {activeTool === 'connect' && (
-        <div className="px-3 py-1 rounded-full bg-canvas-surface/90 border border-canvas-border text-[11px] text-canvas-muted shadow">
+        <div className="px-3 py-1 rounded-full bg-canvas-surface border border-canvas-border text-xs text-canvas-muted shadow">
           {connectSourceId
             ? 'Click a target block to link them'
             : selectedBlockIds.length === 1

@@ -28,7 +28,7 @@ export function RetentionBanner() {
     <div
       role="status"
       data-testid="retention-banner"
-      className="absolute top-[64px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 pl-3.5 pr-1.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] text-amber-900 max-sm:top-[7.25rem]"
+      className="absolute top-[64px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 pl-3.5 pr-1.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs text-amber-900 max-sm:top-[7.25rem]"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <span>{text}</span>

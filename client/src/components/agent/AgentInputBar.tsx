@@ -78,7 +78,7 @@ export function AgentInputBar() {
       <form
         className={cn(
           'pointer-events-auto w-full flex items-end gap-2 pl-4 pr-2 py-2 rounded-xl border shadow-sm transition-colors',
-          'bg-canvas-surface/95 border-canvas-border focus-within:border-canvas-accent/60',
+          'bg-canvas-surface border-canvas-border focus-within:border-canvas-accent/60',
           locked && 'focus-within:border-canvas-border',
           keyRejected && 'border-red-500/50',
         )}
@@ -90,7 +90,7 @@ export function AgentInputBar() {
           <Lock className="w-3.5 h-3.5 text-canvas-muted shrink-0" aria-hidden />
         ) : (
           <span
-            className={cn('w-1.5 h-1.5 rounded-full shrink-0', hasConfiguredProvider ? 'bg-green-400' : 'bg-canvas-muted/50')}
+            className={cn('w-1.5 h-1.5 rounded-full shrink-0', hasConfiguredProvider ? 'bg-green-700' : 'bg-canvas-muted/50')}
             title={statusTitle}
           />
         )}
@@ -121,14 +121,14 @@ export function AgentInputBar() {
           }}
           placeholder={placeholder}
           className={cn(
-            'flex-1 bg-transparent outline-none text-sm text-canvas-text placeholder:text-canvas-muted/50 min-w-0 resize-none py-1 leading-5 max-h-28',
-            locked && 'cursor-not-allowed placeholder:text-canvas-muted/70',
+            'flex-1 bg-transparent text-sm text-canvas-text placeholder:text-canvas-muted min-w-0 resize-none py-1 leading-5 max-h-28',
+            locked && 'cursor-not-allowed placeholder:text-canvas-muted',
           )}
         />
         {offlineOk && !hasConfiguredProvider && (
           <span
             data-testid="agent-offline-badge"
-            className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-canvas-border/40 text-canvas-muted shrink-0"
+            className="text-xs font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-canvas-border/40 text-canvas-muted shrink-0"
           >
             Offline mode
           </span>
@@ -138,7 +138,7 @@ export function AgentInputBar() {
             type="button"
             data-testid="agent-add-key-link"
             onClick={openKeySettings}
-            className="text-[11px] text-canvas-accent hover:underline shrink-0"
+            className="text-xs text-canvas-accent hover:underline shrink-0"
             title="Open settings to add an AI key"
           >
             Add key
@@ -159,7 +159,7 @@ export function AgentInputBar() {
           onClick={() => { if (locked) openKeySettings(); else dictation.toggle(); }}
           className={cn(
             'p-2 rounded-xl transition-colors',
-            listening ? 'bg-red-500/20 text-red-400 animate-pulse' : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30',
+            listening ? 'bg-red-500/20 text-red-700 animate-pulse' : 'text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30',
             locked && 'opacity-60',
           )}
         >
@@ -193,7 +193,7 @@ export function AgentInputBar() {
           type="button"
           data-testid="continue-without-ai"
           onClick={() => setOfflineOk(true)}
-          className="pointer-events-auto text-[11px] text-canvas-muted hover:text-canvas-text hover:underline"
+          className="pointer-events-auto text-xs text-canvas-muted hover:text-canvas-text hover:underline"
         >
           continue without AI
         </button>
@@ -202,7 +202,7 @@ export function AgentInputBar() {
         <div
           data-testid="agent-key-error"
           role="alert"
-          className="pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-800 flex items-center gap-2"
+          className="pointer-events-auto text-xs px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-800 flex items-center gap-2"
         >
           {rejectedLabel} key was rejected
           <button
@@ -217,10 +217,10 @@ export function AgentInputBar() {
       )}
       <div className="h-5 flex flex-col items-center" aria-live="polite" data-testid="agent-status">
         {dictation.downloadLabel && !dictation.error && (
-          <span data-testid="agent-mic-progress" className="text-[11px] text-canvas-muted">{dictation.downloadLabel}</span>
+          <span data-testid="agent-mic-progress" className="text-xs text-canvas-muted">{dictation.downloadLabel}</span>
         )}
         {dictation.error?.message && (
-          <span data-testid="agent-mic-error" className="text-[11px] text-red-400 flex items-center gap-2">
+          <span data-testid="agent-mic-error" className="text-xs text-red-700 flex items-center gap-2">
             {dictation.error.message}
             {dictation.error.offerAddKey && (
               <button type="button" data-testid="voice-add-key" className="text-canvas-accent hover:underline" onClick={dictation.openVoiceSettings}>
@@ -232,7 +232,7 @@ export function AgentInputBar() {
         {toasts.slice(-1).map((t) => (
           <span
             key={t.id}
-            className={cn('toast-in pointer-events-auto text-[11px] px-2.5 py-0.5 rounded-full bg-canvas-surface/80 border border-canvas-border/50 flex items-center gap-2',
+            className={cn('toast-in pointer-events-auto text-xs px-2.5 py-0.5 rounded-full bg-canvas-surface/80 border border-canvas-line flex items-center gap-2',
               t.tone === 'error' ? 'text-red-800' : t.tone === 'success' ? 'text-canvas-text' : 'text-canvas-muted')}
           >
             {t.text}
