@@ -19,7 +19,7 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
   const containerRef = useRef<HTMLDivElement>(null);
   const isDrawing = useRef(false);
   const lastPoint = useRef<Point | null>(null);
-  const [color, setColor] = useState('#e94560');
+  const [color, setColor] = useState('#9a3412');
   const [strokeWidth, setStrokeWidth] = useState(2);
 
   // Paint the saved drawing, scaled to the current block size.
@@ -103,7 +103,7 @@ export function DrawingBlock({ block, onChange, isSelected }: DrawingBlockProps)
     onChange('');
   }, [onChange]);
 
-  const colors = ['#e94560', '#533483', '#3b82f6', '#22c55e', '#eab308', '#f97316', '#eaeaea', '#64748b'];
+  const colors = ['#9a3412', '#2f3a34', '#3b82f6', '#3f6212', '#a16207', '#c2410c', '#1c1917', '#78716c'];
 
   return (
     <div ref={containerRef} className="w-full h-full flex flex-col">

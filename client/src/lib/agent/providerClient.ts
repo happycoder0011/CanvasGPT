@@ -13,6 +13,7 @@ import {
 } from '../providers/adapters';
 import { getProvider, type ProviderId } from '../providers/registry';
 import { UrlError, isBrowserDirectUrl, validateBaseUrl } from '../providers/security';
+import { apiFetch } from '../cloud/turnstile';
 
 export interface ProviderLLMOptions {
   provider: ProviderId;
@@ -126,7 +127,7 @@ async function withBackoff<T>(fn: () => Promise<T>, opts: ProviderLLMOptions): P
 
 /** An LLMClient (the agent loop's interface) backed by any configured provider. */
 export function createProviderLLM(opts: ProviderLLMOptions): LLMClient {
-  const tr: Transport = { fetchImpl: opts.fetchImpl ?? ((...a) => fetch(...a)), endpoint: opts.endpoint ?? AGENT_BASE };
+  const tr: Transport = { fetchImpl: opts.fetchImpl ?? ((...a) => apiFetch(...a)), endpoint: opts.endpoint ?? AGENT_BASE };
   const model = effectiveModel(opts.provider, opts.model);
   const request = (messages: ChatMessage[], tools?: ToolDef[], schema?: StructuredSpec): ChatRequest => ({
     provider: opts.provider, baseUrl: opts.baseUrl, model, messages, tools, temperature: 0.2, schema,
@@ -164,7 +165,7 @@ export interface ListModelsOptions {
 /** The provider's /models list (via the proxy for cloud providers, direct for localhost). */
 export async function listModels(opts: ListModelsOptions): Promise<string[]> {
   const info = getProvider(opts.provider);
-  const doFetch = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const doFetch = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => apiFetch(...a));
   if (isDirect(opts.provider, opts.baseUrl)) {
     const base = opts.baseUrl || info.baseUrl || '';
     try { validateBaseUrl(base, { mode: 'browser' }); } catch (e) { throw new LLMError(e instanceof UrlError ? e.message : 'Invalid base URL', 400, 'bad_request'); }
@@ -192,7 +193,7 @@ export interface TestResult { ok: true; ms: number; model: string; reply: string
 /** One tiny round trip to prove the key, URL and model work. Throws a normalised LLMError otherwise. */
 export async function testConnection(opts: ProviderLLMOptions): Promise<TestResult> {
   const model = effectiveModel(opts.provider, opts.model);
-  const tr: Transport = { fetchImpl: opts.fetchImpl ?? ((...a) => fetch(...a)), endpoint: opts.endpoint ?? AGENT_BASE };
+  const tr: Transport = { fetchImpl: opts.fetchImpl ?? ((...a) => apiFetch(...a)), endpoint: opts.endpoint ?? AGENT_BASE };
   const t0 = Date.now();
   const res = await callOnce({ ...opts, model }, {
     provider: opts.provider, baseUrl: opts.baseUrl, model, temperature: 0,

@@ -2,3 +2,13 @@ name = "canvasgpt"
 compatibility_date = "2024-12-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
+
+# Cloud Sync database. Create with:
+#   npx wrangler d1 create canvasgpt
+# then paste the database_id below and apply migrations:
+#   npx wrangler d1 migrations apply canvasgpt --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "canvasgpt"
+database_id = "cabcc647-3e00-475b-9861-132bb45e1cf8"
+migrations_dir = "migrations"

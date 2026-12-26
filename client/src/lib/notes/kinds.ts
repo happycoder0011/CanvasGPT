@@ -12,7 +12,7 @@ export interface KindMeta {
 }
 
 export const KIND_META: Record<NoteKind, KindMeta> = {
-  book:       { label: 'Book',       blockType: 'text', color: '#e94560', glyph: '📖', size: { width: 300, height: 140 } },
+  book:       { label: 'Book',       blockType: 'text', color: '#9a3412', glyph: '📖', size: { width: 300, height: 140 } },
   chapter:    { label: 'Chapter',    blockType: 'text', color: '#a78bfa', glyph: '§',  size: { width: 260, height: 110 } },
   quote:      { label: 'Quote',      blockType: 'note', color: '#f472b6', glyph: '❝',  size: { width: 260, height: 140 } },
   idea:       { label: 'Key idea',   blockType: 'text', color: '#60a5fa', glyph: '💡', size: { width: 260, height: 130 } },

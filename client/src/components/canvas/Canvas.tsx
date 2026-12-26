@@ -40,8 +40,8 @@ const SelectionBox = memo(function SelectionBox() {
       className="absolute pointer-events-none rounded-md"
       style={{
         left: b.x - pad, top: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2,
-        border: 'calc(1.5px * var(--inv-zoom, 1)) dashed rgba(167, 139, 250, 0.9)',
-        background: 'rgba(167, 139, 250, 0.05)',
+        border: 'calc(1.5px * var(--inv-zoom, 1)) dashed rgba(47, 58, 52, 0.55)',
+        background: 'rgba(47, 58, 52, 0.04)',
       }}
     >
       <span
@@ -203,7 +203,7 @@ export function Canvas() {
       <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-10">
         <defs>
           <pattern ref={patternRef} id="grid" width={GRID} height={GRID} patternUnits="userSpaceOnUse" x={0} y={0}>
-            <circle cx="1" cy="1" r="1" fill="#533483" />
+            <circle cx="1" cy="1" r="1" fill="#c4bdb0" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" />

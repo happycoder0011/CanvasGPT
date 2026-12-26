@@ -282,7 +282,7 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
     text: 'border-blue-500/30',
     code: 'border-green-500/30',
     note: 'border-yellow-500/30',
-    diagram: 'border-purple-500/30',
+    diagram: 'border-canvas-border',
     table: 'border-cyan-500/30',
     drawing: 'border-pink-500/30',
     'ai-generated': 'border-canvas-highlight/30',

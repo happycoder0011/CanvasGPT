@@ -1,12 +1,12 @@
 /**
  * Stress benchmark: node-count scaling for drag / pan / zoom / save.
  *   node e2e/perf-bench.mjs [--sizes 200,500,1000] [--out file.json]
- * Env: CANVASGPT_URL (default http://localhost:5174/), PLAYWRIGHT.
+ * Env: CANVASGPT_URL (default http://localhost:5174/app), PLAYWRIGHT.
  */
 import { writeFileSync } from 'node:fs';
 import { buildFixture, seedCanvas, startMeter, stopMeter, cdpMetrics, sleep } from './perf-lib.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT || '/tmp/node_modules/playwright/index.mjs');
-const URL = process.env.CANVASGPT_URL || 'http://localhost:5174/';
+const URL = process.env.CANVASGPT_URL || 'http://localhost:5174/app';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const sizes = arg('--sizes', '200,500,1000').split(',').map(Number);
 const outFile = arg('--out', '');

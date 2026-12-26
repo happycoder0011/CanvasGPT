@@ -24,8 +24,8 @@ function statusText(item: QueueItem, now: number): string {
 
 function StatusIcon({ item, waiting }: { item: QueueItem; waiting: boolean }) {
   const c = 'w-3 h-3 shrink-0';
-  if (item.status === 'processing') return waiting ? <Clock className={cn(c, 'text-amber-300')} aria-hidden /> : <Loader2 className={cn(c, 'animate-spin text-canvas-accent')} aria-hidden />;
-  if (item.status === 'done') return <Check className={cn(c, 'text-green-400')} aria-hidden />;
+  if (item.status === 'processing') return waiting ? <Clock className={cn(c, 'text-amber-700')} aria-hidden /> : <Loader2 className={cn(c, 'animate-spin text-canvas-accent')} aria-hidden />;
+  if (item.status === 'done') return <Check className={cn(c, 'text-emerald-700')} aria-hidden />;
   if (item.status === 'failed') return <AlertCircle className={cn(c, 'text-red-400')} aria-hidden />;
   return <Clock className={cn(c, 'text-canvas-muted')} aria-hidden />;
 }
@@ -67,7 +67,7 @@ export function NoteQueueStrip() {
         <span data-testid="queue-count" className="font-medium text-canvas-text/90">
           Queue · {pending}
         </span>
-        {paused && <span data-testid="queue-paused" className="text-amber-300">{pausedLabel}</span>}
+        {paused && <span data-testid="queue-paused" className="text-amber-800">{pausedLabel}</span>}
         {hiddenCount > 0 && <span data-testid="queue-other" className="text-canvas-muted/70">+{hiddenCount} on other canvases</span>}
         <span className="flex-1" />
         {paused ? (
@@ -96,7 +96,7 @@ export function NoteQueueStrip() {
                 onClick={() => toggle(item.id)}
                 className={cn(
                   'flex items-center gap-1.5 max-w-[230px] px-2 py-1 rounded-full border text-[11px] bg-canvas-bg/60 transition-colors',
-                  item.status === 'failed' ? 'border-red-500/40 text-red-200' : item.status === 'processing' ? 'border-canvas-accent/60 text-canvas-text' : 'border-canvas-border/60 text-canvas-muted hover:text-canvas-text',
+                  item.status === 'failed' ? 'border-red-300 text-red-800' : item.status === 'processing' ? 'border-canvas-accent/60 text-canvas-text' : 'border-canvas-border/60 text-canvas-muted hover:text-canvas-text',
                   item.status === 'done' && 'queue-done',
                   openId === item.id && 'ring-1 ring-canvas-accent/60',
                 )}
@@ -130,8 +130,8 @@ export function NoteQueueStrip() {
           ) : (
             <p data-testid="queue-detail-text" className="whitespace-pre-wrap break-words max-h-40 overflow-auto">{open.text}</p>
           )}
-          {open.status === 'failed' && open.error && <p data-testid="queue-error" className="text-red-300">Failed: {open.error}</p>}
-          {editMsg && <p className="text-amber-300">{editMsg}</p>}
+          {open.status === 'failed' && open.error && <p data-testid="queue-error" className="text-red-800">Failed: {open.error}</p>}
+          {editMsg && <p className="text-amber-800">{editMsg}</p>}
           <div className="flex flex-wrap gap-1.5">
             {open.status === 'queued' && !editing && (
               <button type="button" data-testid="queue-edit" onClick={() => { setDraft(open.text); setEditMsg(''); setEditing(true); }} className="px-2 py-1 rounded-lg border border-canvas-border/60 hover:bg-canvas-border/30">Edit</button>
@@ -148,7 +148,7 @@ export function NoteQueueStrip() {
               </button>
             )}
             {(open.status === 'queued' || open.status === 'failed') && !editing && (
-              <button type="button" data-testid="queue-remove" onClick={() => { noteQueue.remove(open.id); setOpenId(null); }} className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10">
+              <button type="button" data-testid="queue-remove" onClick={() => { noteQueue.remove(open.id); setOpenId(null); }} className="flex items-center gap-1 px-2 py-1 rounded-lg border border-red-300 text-red-800 hover:bg-red-50">
                 <Trash2 className="w-3 h-3" aria-hidden /> Remove
               </button>
             )}

@@ -60,7 +60,7 @@ function Body() {
         <div className="space-y-1.5 text-xs text-canvas-text">
           {([['cover', 'Title block (title, author, date)'], ['glance', 'Summaries (“At a glance” and per chapter)'], ['header', 'Running header'], ['pageNumbers', 'Page numbers'], ['mapOverview', 'Include map overview (one extra page)']] as const).map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={o[k]} onChange={(e) => setO({ ...o, [k]: e.target.checked })} className="accent-[#e94560]" />
+              <input type="checkbox" checked={o[k]} onChange={(e) => setO({ ...o, [k]: e.target.checked })} className="accent-canvas-highlight" />
               {label}
             </label>
           ))}

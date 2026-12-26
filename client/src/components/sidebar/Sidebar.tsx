@@ -33,7 +33,7 @@ export function Sidebar() {
         >
           <PanelLeftOpen className="w-4 h-4" />
         </button>
-        <span data-testid="current-canvas-name" className="text-[11px] text-canvas-muted/60 max-w-[180px] truncate select-none">{activeName}</span>
+        <span data-testid="current-canvas-name" className="text-[11px] text-canvas-muted max-w-[180px] truncate select-none max-sm:hidden">{activeName}</span>
       </div>
     );
   }
@@ -62,15 +62,15 @@ function SidebarPanel({ close }: { close: () => void }) {
   return (
     <aside
       data-testid="sidebar"
-      className="absolute top-0 left-0 bottom-0 z-50 w-64 bg-canvas-surface/95 backdrop-blur-md border-r border-canvas-border shadow-2xl flex flex-col"
+      className="absolute top-0 left-0 bottom-0 z-50 w-64 bg-canvas-surface border-r border-canvas-border flex flex-col"
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between px-3 py-3 border-b border-canvas-border/50">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-canvas-accent to-canvas-highlight flex items-center justify-center">
-            <Sparkles className="w-3.5 h-3.5 text-white" />
+          <div className="w-7 h-7 rounded-md border border-canvas-border bg-canvas-bg flex items-center justify-center">
+            <Sparkles className="w-3.5 h-3.5 text-canvas-accent" />
           </div>
           <span className="text-canvas-text text-sm font-semibold tracking-tight">CanvasGPT</span>
         </div>

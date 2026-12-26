@@ -47,14 +47,14 @@ const Edge = memo(function Edge({ conn }: { conn: Connection }) {
       <path d={d} fill="none" stroke="transparent" strokeWidth={16} className="cursor-pointer"
         onClick={(e) => { e.stopPropagation(); useCanvasStore.getState().selectConnection(conn.id); }}
         onPointerDown={(e) => e.stopPropagation()} />
-      <path d={d} fill="none" stroke={selected ? '#ffffff' : color}
+      <path d={d} fill="none" stroke={selected ? '#1c1917' : color}
         strokeWidth={selected ? 3 : conn.relation === 'contains' ? 1.5 : 2}
         strokeDasharray={conn.relation === 'relates-to' || conn.relation === 'contradicts' ? '6 4' : undefined}
         markerEnd={selected ? 'url(#arrow-selected)' : `url(#arrow-${color.slice(1)})`}
         className="pointer-events-none" />
       {mid && (
         <text x={mid.x} y={mid.y - 4} textAnchor="middle" fontSize={10} fill={color}
-          className="pointer-events-none select-none" style={{ paintOrder: 'stroke', stroke: '#1a1a2e', strokeWidth: 3 }}>
+          className="pointer-events-none select-none" style={{ paintOrder: 'stroke', stroke: '#f4f1ea', strokeWidth: 3 }}>
           {label}
         </text>
       )}
@@ -86,7 +86,7 @@ function LinkPreview() {
   return (
     <path data-link-preview="true"
       d={`M ${from.x} ${from.y} L ${linkDrag.to.x} ${linkDrag.to.y}`}
-      fill="none" stroke="#e94560" strokeWidth={2} strokeDasharray="5 4" className="pointer-events-none" />
+      fill="none" stroke="#9a3412" strokeWidth={2} strokeDasharray="5 4" className="pointer-events-none" />
   );
 }
 

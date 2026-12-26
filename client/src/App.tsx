@@ -16,6 +16,11 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useWorkspaceStore } from '@/stores/workspace.store';
 import { useUIStore } from '@/stores/ui.store';
+import { LandingPage } from '@/components/landing/LandingPage';
+import { CloudBar } from '@/components/cloud/CloudBar';
+import { TurnstileHost } from '@/components/cloud/TurnstileHost';
+import { fetchCloudStatus } from '@/lib/cloud/api';
+import { configureTurnstile } from '@/lib/cloud/turnstile';
 
 // The PDF exporter (jsPDF and friends, ~560 KB) is only fetched the first time the dialog opens.
 const PdfExportDialog = React.lazy(() => import('@/components/io/PdfExportDialog').then((m) => ({ default: m.PdfExportDialog })));
@@ -61,11 +66,26 @@ function usePrunedNotice(ready: boolean) {
   }, [ready]);
 }
 
-export default function App() {
+function usePath() {
+  const [path, setPath] = React.useState(() => location.pathname);
+  React.useEffect(() => {
+    const onPop = () => setPath(location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  return path;
+}
+
+function CanvasApp() {
   const ready = useCanvasPersistence();
   usePrunedNotice(ready);
   useKeyboard();
   useSeedBlocks(ready);
+
+  React.useEffect(() => {
+    document.documentElement.dataset.canvas = '1';
+    return () => { delete document.documentElement.dataset.canvas; };
+  }, []);
 
   return (
     <div
@@ -83,6 +103,7 @@ export default function App() {
       <Sidebar />
       <RetentionBanner />
       <Toolbar />
+      <CloudBar />
       <Canvas />
       <Inspector />
       <ApiKeyModal />
@@ -92,5 +113,21 @@ export default function App() {
       <ImportDialog />
       <LazyPdfExportDialog />
     </div>
+  );
+}
+
+export default function App() {
+  const path = usePath();
+  const canvas = path === '/app' || path.startsWith('/app/');
+
+  React.useEffect(() => {
+    void fetchCloudStatus().then((s) => configureTurnstile({ siteKey: s.turnstileSiteKey, required: s.turnstileRequired }));
+  }, []);
+
+  return (
+    <>
+      {canvas ? <CanvasApp /> : <LandingPage />}
+      <TurnstileHost />
+    </>
   );
 }

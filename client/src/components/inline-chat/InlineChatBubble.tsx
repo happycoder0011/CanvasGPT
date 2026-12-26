@@ -172,7 +172,7 @@ export function InlineChatBubble({ chat, viewport }: InlineChatBubbleProps) {
             <button
               type="button"
               onClick={handleApplyAndClose}
-              className="p-1.5 rounded-lg bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
+              className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors"
               title="Accept & close"
             >
               <Check className="w-3.5 h-3.5" />

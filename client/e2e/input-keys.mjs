@@ -2,10 +2,10 @@
  * Typing into the agent input must never be touched by canvas/camera shortcuts:
  * Enter enqueues, Space types a space, arrows/Cmd+-/Shift+1 are ignored,
  * and IME composition is ignored. Also: shortcuts still work when focus is NOT in a field.
- *   CANVASGPT_URL=http://localhost:5173/ PLAYWRIGHT=... node e2e/input-keys.mjs
+ *   CANVASGPT_URL=http://localhost:5173/app PLAYWRIGHT=... node e2e/input-keys.mjs
  */
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright');
-const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/';
+const URL = process.env.CANVASGPT_URL || 'http://localhost:5173/app';
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 const browser = await chromium.launch();

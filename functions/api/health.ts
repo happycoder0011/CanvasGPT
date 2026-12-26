@@ -1,3 +1,9 @@
-export const onRequestGet: PagesFunction<{ ANTHROPIC_API_KEY: string }> = async () => {
-  return Response.json({ status: 'ok', timestamp: Date.now() });
+import { turnstilePublic, type TurnstileEnv } from '../lib/turnstile';
+
+export const onRequestGet: PagesFunction<TurnstileEnv & { ANTHROPIC_API_KEY?: string }> = async ({ env }) => {
+  return Response.json({
+    status: 'ok',
+    timestamp: Date.now(),
+    ...turnstilePublic(env),
+  });
 };

@@ -149,8 +149,8 @@ export function Toolbar() {
   };
 
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1">
-      <div className="flex items-center gap-1 px-2 py-1.5 bg-canvas-surface/90 backdrop-blur-md border border-canvas-border rounded-xl shadow-lg">
+    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 max-sm:top-16 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:items-stretch">
+      <div className="flex items-center gap-1 px-2 py-1.5 bg-canvas-surface border border-canvas-border rounded-lg shadow-sm max-sm:overflow-x-auto max-sm:max-w-full">
         {tools.map(({ mode, icon: Icon, label }) => (
           <button
             key={mode}
