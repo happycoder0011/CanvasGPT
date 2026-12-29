@@ -10,4 +10,9 @@ describe('CSP headers for Turnstile', () => {
     expect(headers).toMatch(/script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
     expect(headers).toMatch(/frame-src[^;]*https:\/\/challenges\.cloudflare\.com/);
   });
+
+  it('allows Cloudflare Web Analytics beacons', () => {
+    expect(headers).toMatch(/connect-src[^;]*https:\/\/cloudflareinsights\.com/);
+    expect(headers).toMatch(/script-src[^;]*https:\/\/static\.cloudflareinsights\.com/);
+  });
 });

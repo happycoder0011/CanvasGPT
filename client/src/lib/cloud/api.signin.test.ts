@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isGoogleAuthorizationUrl, startGoogleSignIn } from './api';
-import { configureTurnstile, completeTurnstile, getTurnstileState } from './turnstile';
+import { configureTurnstile, completeTurnstile, getTurnstileState, resetTurnstileForTests } from './turnstile';
 
 describe('isGoogleAuthorizationUrl', () => {
   it('accepts https accounts.google.com URLs', () => {
@@ -20,12 +20,14 @@ describe('startGoogleSignIn', () => {
 
   beforeEach(() => {
     locationStub.href = '';
+    resetTurnstileForTests();
     configureTurnstile({ siteKey: null, required: false });
     vi.stubGlobal('fetch', vi.fn());
     vi.stubGlobal('location', locationStub);
   });
 
   afterEach(() => {
+    resetTurnstileForTests();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
