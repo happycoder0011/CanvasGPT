@@ -27,7 +27,9 @@ interface WorkspaceState {
 
   init: (opts?: { now?: number }) => Promise<void>;
   openCanvas: (id: string) => Promise<void>;
-  createCanvas: (parentId?: string | null, name?: string, opts?: { open?: boolean; data?: Partial<PersistedCanvasState> }) => Promise<string>;
+  createCanvas: (parentId?: string | null, name?: string, opts?: { open?: boolean; id?: string; data?: Partial<PersistedCanvasState> }) => Promise<string>;
+  /** Write a remote canvas into local storage (create or overwrite). Does not switch the active canvas unless `open`. */
+  applyRemoteCanvas: (opts: { id: string; title: string; data: PersistedCanvasState; open?: boolean }) => Promise<void>;
   createFolder: (parentId?: string | null, name?: string) => Promise<string>;
   rename: (id: string, name: string) => Promise<void>;
   move: (id: string, parentId: string | null) => Promise<void>;
@@ -81,7 +83,7 @@ function loadIntoStore(rec: PersistedCanvasState | null) {
     const store = useCanvasStore.getState();
     store.resetCanvas();
     if (rec) useCanvasStore.getState().hydrate(rec);
-    useCanvasStore.setState({ hasHydrated: true, undoStack: [] });
+    useCanvasStore.setState({ hasHydrated: true, undoStack: [], redoStack: [] });
   } finally {
     suspended--;
   }
@@ -196,8 +198,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     createCanvas: async (parentId = null, name, opts = {}) => {
-      const id = generateId();
+      const id = opts.id ?? generateId();
       const now = Date.now();
+      if (get().index.nodes[id]) {
+        if (opts.data) {
+          await saveCanvasRecord(kv, id, {
+            lastActive: now, viewport: { x: 0, y: 0, zoom: 1 }, blocks: {}, blockOrder: [], connections: [],
+            selectedBlockIds: [], selectedConnectionId: null, ...opts.data,
+          } as Omit<PersistedCanvasState, 'version'>);
+        }
+        if (opts.open !== false) await get().openCanvas(id);
+        return id;
+      }
       await commitIndex(createNode(get().index, 'canvas', name, parentId, id, now));
       if (opts.data) {
         await saveCanvasRecord(kv, id, {
@@ -207,6 +219,34 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       }
       if (opts.open !== false) await get().openCanvas(id);
       return id;
+    },
+
+    applyRemoteCanvas: async ({ id, title, data, open = false }) => {
+      const now = Date.now();
+      const existing = get().index.nodes[id];
+      if (!existing) {
+        await commitIndex(createNode(get().index, 'canvas', title, null, id, now));
+      } else if (existing.name !== title) {
+        await commitIndex(renameNode(get().index, id, title));
+      }
+      const lastActive = data.lastActive || now;
+      await saveCanvasRecord(kv, id, {
+        lastActive,
+        viewport: data.viewport,
+        blocks: data.blocks,
+        blockOrder: data.blockOrder,
+        connections: data.connections,
+        selectedBlockIds: data.selectedBlockIds ?? [],
+        selectedConnectionId: data.selectedConnectionId ?? null,
+        book: data.book,
+      });
+      let index = touchCanvas(get().index, id, { lastActive, updatedAt: lastActive });
+      await commitIndex(index);
+      if (open || get().activeId === id) {
+        activeLastActive = lastActive;
+        loadIntoStore({ ...data, version: 1, lastActive });
+        if (get().activeId !== id) set({ activeId: id });
+      }
     },
 
     createFolder: async (parentId = null, name) => {

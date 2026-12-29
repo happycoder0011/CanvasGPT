@@ -11,6 +11,7 @@ export interface CloudStatus {
   oauthConfigured: boolean;
   dbConfigured: boolean;
   paymentLinkUrl: string | null;
+  upgradeContactEmail: string | null;
   turnstileSiteKey: string | null;
   turnstileRequired: boolean;
   user: CloudUser | null;
@@ -25,6 +26,7 @@ export async function fetchCloudStatus(): Promise<CloudStatus> {
       oauthConfigured: !!data.oauthConfigured,
       dbConfigured: !!data.dbConfigured,
       paymentLinkUrl: data.paymentLinkUrl ?? null,
+      upgradeContactEmail: data.upgradeContactEmail ?? null,
       turnstileSiteKey: data.turnstileSiteKey ?? null,
       turnstileRequired: !!data.turnstileRequired,
       user: data.user ?? null,
@@ -35,6 +37,7 @@ export async function fetchCloudStatus(): Promise<CloudStatus> {
       oauthConfigured: false,
       dbConfigured: false,
       paymentLinkUrl: null,
+      upgradeContactEmail: null,
       turnstileSiteKey: null,
       turnstileRequired: false,
       user: null,
@@ -76,10 +79,26 @@ export interface RemoteCanvas {
   updatedAt: string;
 }
 
-export async function listRemoteCanvases(): Promise<{ ok: true; canvases: RemoteCanvas[] } | { ok: false; status: number; error: string; paymentLinkUrl?: string | null }> {
+export async function listRemoteCanvases(): Promise<
+  | { ok: true; canvases: RemoteCanvas[] }
+  | { ok: false; status: number; error: string; paymentLinkUrl?: string | null; upgradeContactEmail?: string | null }
+> {
   const res = await fetch('/api/sync/canvases', { credentials: 'same-origin' });
-  const data = await res.json().catch(() => ({})) as { canvases?: RemoteCanvas[]; error?: string; paymentLinkUrl?: string | null };
-  if (!res.ok) return { ok: false, status: res.status, error: data.error || 'Cloud Sync failed', paymentLinkUrl: data.paymentLinkUrl };
+  const data = await res.json().catch(() => ({})) as {
+    canvases?: RemoteCanvas[];
+    error?: string;
+    paymentLinkUrl?: string | null;
+    upgradeContactEmail?: string | null;
+  };
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error: data.error || 'Cloud Sync failed',
+      paymentLinkUrl: data.paymentLinkUrl,
+      upgradeContactEmail: data.upgradeContactEmail,
+    };
+  }
   return { ok: true, canvases: data.canvases || [] };
 }
 
@@ -90,6 +109,35 @@ export async function putRemoteCanvas(id: string, title: string, data: unknown, 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title, data, updatedAt }),
   });
-  const body = await res.json().catch(() => ({})) as { error?: string };
-  if (!res.ok) throw new Error(body.error || 'Could not sync canvas');
+  const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
+  if (!res.ok) {
+    const err = new Error(body.error || 'Could not sync canvas') as Error & { code?: string; status?: number };
+    err.code = body.code;
+    err.status = res.status;
+    throw err;
+  }
+}
+
+export async function requestUpgradePayment(): Promise<{
+  ok: true;
+  mailto: string;
+  upgradeContactEmail: string;
+} | { ok: false; status: number; error: string }> {
+  const res = await fetch('/api/upgrade/request', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Origin: location.origin },
+    body: '{}',
+  });
+  const data = await res.json().catch(() => ({})) as {
+    error?: string;
+    mailto?: string;
+    upgradeContactEmail?: string;
+  };
+  if (!res.ok) return { ok: false, status: res.status, error: data.error || 'Could not record payment request' };
+  return {
+    ok: true,
+    mailto: data.mailto || '',
+    upgradeContactEmail: data.upgradeContactEmail || '',
+  };
 }

@@ -146,11 +146,22 @@ export function useKeyboard() {
         return;
       }
 
-      // Cmd+Z — Undo the last canvas change (typing fields keep their own undo; handled by isEditingText above)
+      // Cmd/Ctrl+Z — Undo (typing fields keep native undo; handled by isEditingText above)
       if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         const label = store.undo();
         if (label) useUIStore.getState().toast(`Undid: ${label}`);
+        return;
+      }
+
+      // Cmd/Ctrl+Shift+Z or Ctrl+Y — Redo
+      if (
+        (meta && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z')
+        || (!e.metaKey && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'y')
+      ) {
+        e.preventDefault();
+        const label = store.redo();
+        if (label) useUIStore.getState().toast(`Redid: ${label}`);
         return;
       }
 
@@ -207,7 +218,7 @@ export function useKeyboard() {
         if (isBlockTool(tool)) {
           store.addBlockAtViewportCenter(tool);
         } else if (tool === 'connect' && store.selectedBlockIds.length === 2) {
-          store.addConnection(store.selectedBlockIds[0]!, store.selectedBlockIds[1]!);
+          store.addConnection(store.selectedBlockIds[0]!, store.selectedBlockIds[1]!, { undoable: true });
           store.setActiveTool('select');
         } else {
           store.setActiveTool(tool);

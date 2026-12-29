@@ -10,7 +10,11 @@ export interface SessionPayload {
   uid: string;
   email: string;
   exp: number;
-  /** Cached at login so Cloud Sync can reject non-Pro callers before any D1 read. */
+  /**
+   * Paid Pro hint cached at login from users.is_pro only (not allowlist).
+   * Allowlist membership is always re-checked from the email; a stale pro:true
+   * from a former allowlist grant does not grant access without is_pro in D1.
+   */
   pro?: boolean;
 }
 

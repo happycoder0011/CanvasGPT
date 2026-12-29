@@ -42,6 +42,7 @@ export function allowedMethods(pathname: string): string[] | null {
   if (pathname === '/api/auth/turnstile') return ['POST'];
   if (pathname === '/api/sync/canvases') return ['GET', 'POST'];
   if (pathname.startsWith('/api/sync/canvases/')) return ['GET', 'PUT', 'DELETE'];
+  if (pathname === '/api/upgrade/request') return ['POST'];
   if (pathname === '/api/ai/generate' || pathname === '/api/ai/stream') return ['POST'];
   if (pathname === '/api/agent/chat' || pathname === '/api/agent/models' || pathname === '/api/agent/transcribe') return ['POST'];
   if (pathname.startsWith('/api/')) return ['GET', 'POST', 'PUT', 'DELETE'];
@@ -120,6 +121,7 @@ export function rateLimitGroup(pathname: string): string {
   if (pathname.startsWith('/api/ai')) return 'ai';
   if (pathname.startsWith('/api/agent')) return 'agent';
   if (pathname.startsWith('/api/sync')) return 'sync';
+  if (pathname.startsWith('/api/upgrade')) return 'upgrade';
   if (pathname.startsWith('/api/auth')) return 'auth';
   return 'api';
 }
@@ -151,6 +153,7 @@ export function checkRateLimit(
 export function rateLimitFor(pathname: string): { limit: number; windowMs: number } {
   if (pathname.startsWith('/api/ai') || pathname.startsWith('/api/agent')) return { limit: 30, windowMs: 60_000 };
   if (pathname.startsWith('/api/sync')) return { limit: 40, windowMs: 60_000 };
+  if (pathname.startsWith('/api/upgrade')) return { limit: 10, windowMs: 60_000 };
   if (pathname.startsWith('/api/auth')) return { limit: 20, windowMs: 60_000 };
   return { limit: 60, windowMs: 60_000 };
 }

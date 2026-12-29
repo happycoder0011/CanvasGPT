@@ -52,7 +52,7 @@ function Handle({ block, side }: { block: Block; side: HandleSide }) {
       const targetId = el?.closest<HTMLElement>('[data-block-id]')?.dataset.blockId;
       // Dropping on empty canvas creates nothing — blocks only come from the toolbar, + picker, or agent.
       if (targetId && targetId !== block.id) {
-        useCanvasStore.getState().addConnection(block.id, targetId);
+        useCanvasStore.getState().addConnection(block.id, targetId, { undoable: true });
       }
       return;
     }

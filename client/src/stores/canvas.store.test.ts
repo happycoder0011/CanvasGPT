@@ -84,6 +84,37 @@ describe('deleteBlock (× badge, keyboard and agent share this)', () => {
   });
 });
 
+describe('undo and redo', () => {
+  beforeEach(() => useCanvasStore.getState().resetCanvas());
+
+  it('restores with redo and clears redo on a new edit', () => {
+    const s = useCanvasStore.getState();
+    const id = s.addBlockAtViewportCenter('text', 'hello', { width: 800, height: 600 });
+    expect(useCanvasStore.getState().undoLabel()).toMatch(/Add text/);
+    expect(useCanvasStore.getState().redoLabel()).toBeNull();
+    expect(useCanvasStore.getState().undo()).toMatch(/Add text/);
+    expect(useCanvasStore.getState().blocks[id]).toBeUndefined();
+    expect(useCanvasStore.getState().redoLabel()).toMatch(/Add text/);
+    expect(useCanvasStore.getState().redo()).toMatch(/Add text/);
+    expect(useCanvasStore.getState().blocks[id]?.content).toBe('hello');
+    useCanvasStore.getState().pushSnapshot('Edit block');
+    useCanvasStore.getState().updateBlock(id, { content: 'changed' });
+    expect(useCanvasStore.getState().redoStack).toHaveLength(0);
+    expect(useCanvasStore.getState().undo()).toBe('Edit block');
+    expect(useCanvasStore.getState().blocks[id]?.content).toBe('hello');
+  });
+
+  it('makes connections undoable when requested', () => {
+    const s = useCanvasStore.getState();
+    const a = s.addBlock('text', { x: 0, y: 0 });
+    const b = s.addBlock('code', { x: 100, y: 0 });
+    expect(s.addConnection(a, b, { undoable: true })).toBeTruthy();
+    expect(useCanvasStore.getState().connections).toHaveLength(1);
+    expect(useCanvasStore.getState().undo()).toBe('Add connection');
+    expect(useCanvasStore.getState().connections).toHaveLength(0);
+  });
+});
+
 describe('resizeBlock', () => {
   beforeEach(() => useCanvasStore.getState().resetCanvas());
 

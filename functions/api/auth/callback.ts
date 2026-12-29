@@ -1,4 +1,4 @@
-import { cloudConfigured, hasCloudSync } from '../../../client/src/lib/cloud/entitlement';
+import { cloudConfigured } from '../../../client/src/lib/cloud/entitlement';
 import {
   OAUTH_STATE_COOKIE, SESSION_COOKIE, SESSION_TTL_SEC, clearCookieHeader, cookieHeader,
   isSecureRequest, parseCookies, signSession,
@@ -69,16 +69,15 @@ export const onRequestGet: PagesFunction<CloudEnv> = async ({ request, env }) =>
     ).bind(userId, email, profile.name || null, profile.picture || null, now, now).run();
   }
 
-  const isPro = hasCloudSync({
-    email,
-    isPro: existing?.is_pro ?? 0,
-    allowlist: env.PRO_ALLOWLIST_EMAILS,
-  });
+  // Cache only the paid DB flag in the cookie. Allowlist membership is re-checked
+  // on every request so removing an email from PRO_ALLOWLIST_EMAILS takes effect
+  // immediately — a stale pro:true from a former allowlist grant must not stick.
+  const paidPro = !!(existing?.is_pro);
   const session = await signSession(env.SESSION_SECRET!, {
     uid: userId!,
     email,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SEC,
-    pro: isPro,
+    pro: paidPro,
   });
 
   return redirect(`${origin}/app?auth=ok`, [

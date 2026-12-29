@@ -44,7 +44,9 @@ export const HELP_SECTIONS: { title: string; testId: string; rows: Row[] }[] = [
       { keys: 'Toolbar ▭ Marquee', does: 'Plain drag on empty canvas selects instead of panning' },
       { keys: 'Drag any selected note', does: 'Move the whole group (one undo step)' },
       { keys: `${MOD} A  ·  Esc`, does: 'Select all · clear the selection' },
-      { keys: 'Delete  ·  ' + MOD + ' Z', does: 'Remove the selection · undo' },
+      { keys: 'Delete', does: 'Remove the selection' },
+      { keys: `${MOD} Z`, does: 'Undo the last canvas change' },
+      { keys: `${MOD} Shift Z  ·  Ctrl Y`, does: 'Redo' },
     ],
   },
   {

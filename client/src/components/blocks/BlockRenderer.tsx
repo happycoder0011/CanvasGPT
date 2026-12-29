@@ -106,6 +106,8 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
   const editOpenedAt = useRef(0);
 
   const enterEdit = useCallback((at?: { x: number; y: number }) => {
+    // One undo step for the whole edit session (not per keystroke).
+    useCanvasStore.getState().pushSnapshot('Edit block');
     editOpenedAt.current = Date.now();
     flushSync(() => setIsEditing(true));
     // Put the caret where the user clicked when that is an input (tables, code); text blocks focus themselves.

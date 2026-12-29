@@ -34,6 +34,7 @@ interface CanvasState {
   hasHydrated: boolean;
   book: BookState;
   undoStack: CanvasSnapshot[];
+  redoStack: CanvasSnapshot[];
 
   setViewport: (viewport: Partial<CanvasViewport>) => void;
   pan: (dx: number, dy: number) => void;
@@ -41,11 +42,14 @@ interface CanvasState {
 
   addBlock: (type: BlockType, position: Position, content?: string, opts?: AddBlockOptions) => string;
   addChildBlock: (sourceId: string, side: HandleSide, choice: BlockType | NoteKind, content?: string) => string | null;
-  autoLayout: (rootId?: string, direction?: LayoutDirection) => number;
+  autoLayout: (rootId?: string, direction?: LayoutDirection, opts?: { undoable?: boolean }) => number;
   setBook: (patch: Partial<BookState>) => void;
   updateConnection: (id: string, patch: Partial<Pick<Connection, 'relation' | 'label'>>) => void;
   pushSnapshot: (label: string) => void;
   undo: () => string | null;
+  redo: () => string | null;
+  undoLabel: () => string | null;
+  redoLabel: () => string | null;
   addBlockAtViewportCenter: (type: BlockType, content?: string, screen?: Size) => string;
   updateBlock: (id: string, updates: Partial<Pick<Block, 'content' | 'position' | 'size' | 'meta' | 'source' | 'collapsed'>>) => void;
   removeBlock: (id: string) => void;
@@ -53,8 +57,8 @@ interface CanvasState {
   deleteBlock: (id: string, opts?: { undoable?: boolean; label?: string }) => boolean;
   duplicateBlock: (id: string) => string | null;
 
-  addConnection: (sourceId: string, targetId: string, opts?: { relation?: Relation; label?: string; select?: boolean }) => string | null;
-  removeConnection: (id: string) => void;
+  addConnection: (sourceId: string, targetId: string, opts?: { relation?: Relation; label?: string; select?: boolean; undoable?: boolean }) => string | null;
+  removeConnection: (id: string, opts?: { undoable?: boolean }) => void;
   setConnectSource: (id: string | null) => void;
   handleConnectPick: (blockId: string) => void;
   selectConnection: (id: string | null) => void;
@@ -112,6 +116,7 @@ const emptyState = {
   dragOffset: null as Position | null,
   book: { ...EMPTY_BOOK } as BookState,
   undoStack: [] as CanvasSnapshot[],
+  redoStack: [] as CanvasSnapshot[],
 };
 
 function defaultContent(type: BlockType): string {
@@ -175,6 +180,7 @@ export const useCanvasStore = create<CanvasState>()(
     },
 
     addBlockAtViewportCenter: (type, content, screen) => {
+      get().pushSnapshot(`Add ${type} block`);
       const size = DEFAULT_BLOCK_SIZES[type];
       const screenSize = screen ?? {
         width: typeof window !== 'undefined' ? window.innerWidth : 1280,
@@ -208,19 +214,22 @@ export const useCanvasStore = create<CanvasState>()(
       const sourceKind = source.meta.kind;
       const chapterId = sourceKind === 'chapter' ? sourceId : (source.meta.chapterId as string | undefined);
       if (chapterId) meta.chapterId = chapterId;
+      get().pushSnapshot(`Add ${kind ?? type}`);
       const id = get().addBlock(type, pos, content, { size: { ...size }, meta });
       const structural = sourceKind === 'book' || sourceKind === 'chapter';
-      get().addConnection(sourceId, id, structural ? { relation: 'contains' } : {});
+      get().addConnection(sourceId, id, structural ? { relation: 'contains' } : undefined);
       get().selectBlock(id);
       get().setActiveTool('select');
       return id;
     },
 
-    autoLayout: (rootId, direction = 'LR') => {
+    autoLayout: (rootId, direction = 'LR', opts) => {
       const { blocks, connections } = get();
       const positions = layoutForest(blocks, connections, direction, rootId);
       const ids = Object.keys(positions);
       if (ids.length === 0) return 0;
+      // Default false: the agent turn already owns one snapshot covering layout.
+      if (opts?.undoable) get().pushSnapshot('Auto-layout');
       set((state) => {
         for (const id of ids) {
           const b = state.blocks[id];
@@ -254,14 +263,55 @@ export const useCanvasStore = create<CanvasState>()(
       set((state) => {
         state.undoStack.push(snap);
         if (state.undoStack.length > UNDO_LIMIT) state.undoStack.shift();
+        state.redoStack = [];
       });
     },
+
+    undoLabel: () => get().undoStack[get().undoStack.length - 1]?.label ?? null,
+    redoLabel: () => get().redoStack[get().redoStack.length - 1]?.label ?? null,
 
     undo: () => {
       const snap = get().undoStack[get().undoStack.length - 1];
       if (!snap) return null;
+      const { blocks, blockOrder, connections, book } = get();
+      const current: CanvasSnapshot = {
+        label: snap.label,
+        at: Date.now(),
+        blocks: structuredClone(blocks),
+        blockOrder: [...blockOrder],
+        connections: structuredClone(connections),
+        book: { ...book },
+      };
       set((state) => {
         state.undoStack.pop();
+        state.redoStack.push(current);
+        if (state.redoStack.length > UNDO_LIMIT) state.redoStack.shift();
+        state.blocks = snap.blocks;
+        state.blockOrder = snap.blockOrder;
+        state.connections = snap.connections;
+        state.book = snap.book;
+        state.selectedBlockIds = state.selectedBlockIds.filter((id) => !!snap.blocks[id]);
+        state.selectedConnectionId = null;
+      });
+      return snap.label;
+    },
+
+    redo: () => {
+      const snap = get().redoStack[get().redoStack.length - 1];
+      if (!snap) return null;
+      const { blocks, blockOrder, connections, book } = get();
+      const current: CanvasSnapshot = {
+        label: snap.label,
+        at: Date.now(),
+        blocks: structuredClone(blocks),
+        blockOrder: [...blockOrder],
+        connections: structuredClone(connections),
+        book: { ...book },
+      };
+      set((state) => {
+        state.redoStack.pop();
+        state.undoStack.push(current);
+        if (state.undoStack.length > UNDO_LIMIT) state.undoStack.shift();
         state.blocks = snap.blocks;
         state.blockOrder = snap.blockOrder;
         state.connections = snap.connections;
@@ -305,6 +355,7 @@ export const useCanvasStore = create<CanvasState>()(
       const block = get().blocks[id];
       if (!block) return null;
 
+      get().pushSnapshot(`Duplicate ${block.type}`);
       const newId = get().addBlock(block.type, {
         x: block.position.x + 30,
         y: block.position.y + 30,
@@ -334,6 +385,8 @@ export const useCanvasStore = create<CanvasState>()(
       );
       if (exists) return null;
 
+      // Default false so agent batch edits stay one undo step; UI passes undoable: true.
+      if (opts?.undoable) get().pushSnapshot('Add connection');
       const id = generateId();
       set((state) => {
         const conn: Connection = { id, sourceId, targetId };
@@ -346,11 +399,14 @@ export const useCanvasStore = create<CanvasState>()(
       return id;
     },
 
-    removeConnection: (id) =>
+    removeConnection: (id, opts) => {
+      if (!get().connections.some((c) => c.id === id)) return;
+      if (opts?.undoable !== false) get().pushSnapshot('Remove connection');
       set((state) => {
         state.connections = state.connections.filter((c) => c.id !== id);
         if (state.selectedConnectionId === id) state.selectedConnectionId = null;
-      }),
+      });
+    },
 
     setConnectSource: (id) =>
       set((state) => {
@@ -364,7 +420,7 @@ export const useCanvasStore = create<CanvasState>()(
         selectBlock(blockId);
         return;
       }
-      addConnection(connectSourceId, blockId);
+      addConnection(connectSourceId, blockId, { undoable: true });
       setActiveTool('select');
     },
 

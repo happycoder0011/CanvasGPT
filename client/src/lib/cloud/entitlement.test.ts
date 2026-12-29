@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { cloudConfigured, hasCloudSync, parseAllowlist } from './entitlement';
 
 describe('Cloud Sync entitlement', () => {
-  it('opens Cloud Sync for the Sheetal Singh SSR allowlist by default', () => {
+  it('opens Cloud Sync only for the owner allowlist by default', () => {
     expect(hasCloudSync({ email: 'SheetalSinghSSR@gmail.com', isPro: 0 })).toBe(true);
-    expect(hasCloudSync({ email: 'sheetalsinghnew@gmail.com', isPro: 0 })).toBe(true);
+    expect(hasCloudSync({ email: 'sheetalsinghnew@gmail.com', isPro: 0 })).toBe(false);
     expect(hasCloudSync({ email: 'someone@example.com', isPro: 0 })).toBe(false);
     expect(hasCloudSync({ email: 'someone@example.com', isPro: 1 })).toBe(true);
   });
