@@ -106,6 +106,8 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
   const editOpenedAt = useRef(0);
 
   const enterEdit = useCallback((at?: { x: number; y: number }) => {
+    // One undo step for the whole edit session (not per keystroke).
+    useCanvasStore.getState().pushSnapshot('Edit block');
     editOpenedAt.current = Date.now();
     flushSync(() => setIsEditing(true));
     // Put the caret where the user clicked when that is an input (tables, code); text blocks focus themselves.
@@ -279,13 +281,13 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
   const handlesLive = showHandles && (hot || isSelected || pickerOpen);
 
   const typeColors: Record<string, string> = {
-    text: 'border-blue-500/30',
-    code: 'border-green-500/30',
-    note: 'border-yellow-500/30',
+    text: 'border-canvas-border',
+    code: 'border-canvas-border',
+    note: 'border-canvas-border',
     diagram: 'border-canvas-border',
-    table: 'border-cyan-500/30',
-    drawing: 'border-pink-500/30',
-    'ai-generated': 'border-canvas-highlight/30',
+    table: 'border-canvas-border',
+    drawing: 'border-canvas-border',
+    'ai-generated': 'border-canvas-border',
   };
 
   const size = visualSize(block);
@@ -335,7 +337,7 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
         activeTool === 'connect' ? 'cursor-crosshair' : 'cursor-grab',
         !kindMeta && (typeColors[block.type] ?? 'border-canvas-border'),
         highlighted && 'canvas-pulse',
-        isSelected ? 'shadow-block-selected ring-1 ring-canvas-accent/50' : 'shadow-block',
+        isSelected ? 'shadow-block-selected' : 'shadow-block',
         isConnectSource && 'ring-2 ring-canvas-highlight',
       )}
       style={rootStyle}
@@ -363,24 +365,24 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
           useCanvasStore.getState().toggleCollapsed(block.id);
         }}
       >
-        <GripHorizontal className="w-3 h-3 text-canvas-muted/50" />
+        <GripHorizontal className="w-3 h-3 text-canvas-muted" />
         {kindMeta ? (
           <>
-            <span className="text-[11px] leading-none shrink-0" style={{ color: kindMeta.color }}>{kindMeta.glyph}</span>
-            <span className="text-[10px] font-mono uppercase tracking-wider shrink-0" style={{ color: kindMeta.color }}>
+            <span className="text-xs leading-none shrink-0" style={{ color: kindMeta.color }}>{kindMeta.glyph}</span>
+            <span className="text-xs font-mono uppercase tracking-wider shrink-0" style={{ color: kindMeta.color }}>
               {kindMeta.label}
             </span>
             {(title || collapsed) && (
-              <span className="text-[10px] text-canvas-text/80 truncate min-w-0" title={label}>· {label}</span>
+              <span className="text-xs text-canvas-text/80 truncate min-w-0" title={label}>· {label}</span>
             )}
           </>
         ) : (
           <>
-            <span className="text-[10px] font-mono text-canvas-muted uppercase tracking-wider shrink-0">
+            <span className="text-xs font-mono text-canvas-muted uppercase tracking-wider shrink-0">
               {block.type}
             </span>
             {collapsed && (
-              <span className="text-[11px] text-canvas-text truncate min-w-0" title={label}>· {label}</span>
+              <span className="text-xs text-canvas-text truncate min-w-0" title={label}>· {label}</span>
             )}
           </>
         )}
@@ -420,8 +422,8 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
         aria-label="Delete block"
         className={cn(
           'absolute z-30 w-[18px] h-[18px] rounded-full flex items-center justify-center cursor-pointer',
-          'bg-canvas-surface/95 border border-canvas-border text-canvas-muted shadow-sm',
-          'hover:bg-red-500 hover:border-red-500 hover:text-white transition-[opacity,background-color,color] touch-manipulation',
+          'bg-canvas-surface border border-canvas-border text-canvas-muted shadow-sm',
+          'hover:bg-red-700 hover:border-red-700 hover:text-white transition-[opacity,background-color,color] touch-manipulation',
           collapsed ? 'top-[9px] right-[30px]' : 'top-[4px] right-[6px]',
           isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
         )}

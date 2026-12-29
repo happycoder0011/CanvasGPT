@@ -46,7 +46,7 @@ const SelectionBox = memo(function SelectionBox() {
     >
       <span
         data-testid="selection-count"
-        className="absolute left-0 top-0 whitespace-nowrap text-[11px] font-medium px-2 py-0.5 rounded-full bg-canvas-accent text-white shadow"
+        className="absolute left-0 top-0 whitespace-nowrap text-xs font-medium px-2 py-0.5 rounded-full bg-canvas-accent text-white shadow"
         style={{ transform: 'translateY(calc(-100% - 4px)) scale(var(--inv-zoom, 1))', transformOrigin: 'left bottom' }}
       >
         {ids.length} selected
@@ -63,7 +63,7 @@ const ZoomControls = memo(function ZoomControls() {
     <div
       data-camera-ui="true"
       data-testid="zoom-controls"
-      className="absolute bottom-4 right-4 flex items-center gap-0.5 px-1 py-1 bg-canvas-surface/90 backdrop-blur border border-canvas-border rounded-lg shadow-lg text-xs"
+      className="absolute bottom-4 right-4 flex items-center gap-0.5 px-1 py-1 bg-canvas-surface border border-canvas-border rounded-lg shadow-lg text-xs"
     >
       <button type="button" data-testid="zoom-out" className={btn} title="Zoom out (⌘ −)" aria-label="Zoom out" onClick={cameraActions.zoomOut}>
         <Minus className="w-3.5 h-3.5" />
@@ -203,7 +203,7 @@ export function Canvas() {
       <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-10">
         <defs>
           <pattern ref={patternRef} id="grid" width={GRID} height={GRID} patternUnits="userSpaceOnUse" x={0} y={0}>
-            <circle cx="1" cy="1" r="1" fill="#c4bdb0" />
+            <circle cx="1" cy="1" r="1" fill="#A1A1AA" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" />

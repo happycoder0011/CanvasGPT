@@ -26,7 +26,7 @@ function StatusIcon({ item, waiting }: { item: QueueItem; waiting: boolean }) {
   const c = 'w-3 h-3 shrink-0';
   if (item.status === 'processing') return waiting ? <Clock className={cn(c, 'text-amber-700')} aria-hidden /> : <Loader2 className={cn(c, 'animate-spin text-canvas-accent')} aria-hidden />;
   if (item.status === 'done') return <Check className={cn(c, 'text-emerald-700')} aria-hidden />;
-  if (item.status === 'failed') return <AlertCircle className={cn(c, 'text-red-400')} aria-hidden />;
+  if (item.status === 'failed') return <AlertCircle className={cn(c, 'text-red-700')} aria-hidden />;
   return <Clock className={cn(c, 'text-canvas-muted')} aria-hidden />;
 }
 
@@ -62,13 +62,13 @@ export function NoteQueueStrip() {
   const pausedLabel = pauseReason === 'auth' ? 'Paused: key rejected' : pauseReason === 'nokey' ? 'Paused: add an AI key' : 'Paused';
 
   return (
-    <div data-testid="queue-strip" className="pointer-events-auto w-full flex flex-col gap-1.5 px-3 py-2 rounded-2xl border border-canvas-border/60 bg-canvas-surface/90 backdrop-blur-md shadow-xl" aria-label="Note queue">
-      <div className="flex items-center gap-2 text-[11px] text-canvas-muted">
+    <div data-testid="queue-strip" className="pointer-events-auto w-full flex flex-col gap-1.5 px-3 py-2 rounded-2xl border border-canvas-border/60 bg-canvas-surface shadow-xl" aria-label="Note queue">
+      <div className="flex items-center gap-2 text-xs text-canvas-muted">
         <span data-testid="queue-count" className="font-medium text-canvas-text/90">
           Queue · {pending}
         </span>
         {paused && <span data-testid="queue-paused" className="text-amber-800">{pausedLabel}</span>}
-        {hiddenCount > 0 && <span data-testid="queue-other" className="text-canvas-muted/70">+{hiddenCount} on other canvases</span>}
+        {hiddenCount > 0 && <span data-testid="queue-other" className="text-canvas-muted">+{hiddenCount} on other canvases</span>}
         <span className="flex-1" />
         {paused ? (
           <button type="button" data-testid="queue-resume" onClick={() => noteQueue.resume()} className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-canvas-border/60 hover:bg-canvas-border/30 text-canvas-text">
@@ -95,7 +95,7 @@ export function NoteQueueStrip() {
                 title={item.text}
                 onClick={() => toggle(item.id)}
                 className={cn(
-                  'flex items-center gap-1.5 max-w-[230px] px-2 py-1 rounded-full border text-[11px] bg-canvas-bg/60 transition-colors',
+                  'flex items-center gap-1.5 max-w-[230px] px-2 py-1 rounded-full border text-xs bg-canvas-bg/60 transition-colors',
                   item.status === 'failed' ? 'border-red-300 text-red-800' : item.status === 'processing' ? 'border-canvas-accent/60 text-canvas-text' : 'border-canvas-border/60 text-canvas-muted hover:text-canvas-text',
                   item.status === 'done' && 'queue-done',
                   openId === item.id && 'ring-1 ring-canvas-accent/60',
@@ -103,7 +103,7 @@ export function NoteQueueStrip() {
               >
                 <StatusIcon item={item} waiting={waiting} />
                 <span className="truncate">{preview(item.text)}</span>
-                {(item.status !== 'queued' || waiting) && <span data-testid="queue-chip-status" className="shrink-0 text-[10px] opacity-80">{statusText(item, now)}</span>}
+                {(item.status !== 'queued' || waiting) && <span data-testid="queue-chip-status" className="shrink-0 text-xs opacity-80">{statusText(item, now)}</span>}
               </button>
             </li>
           );
@@ -111,8 +111,8 @@ export function NoteQueueStrip() {
       </ul>
 
       {open && (
-        <div data-testid="queue-detail" className="rounded-xl border border-canvas-border/60 bg-canvas-surface/95 backdrop-blur-md p-2.5 text-xs text-canvas-text space-y-2 shadow-xl" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setOpenId(null); }}>
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wide text-canvas-muted">
+        <div data-testid="queue-detail" className="rounded-xl border border-canvas-border/60 bg-canvas-surface p-2.5 text-xs text-canvas-text space-y-2 shadow-xl" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setOpenId(null); }}>
+          <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-canvas-muted">
             <span data-testid="queue-detail-status">{statusText(open, now)}</span>
             <span className="flex-1" />
             <button type="button" aria-label="Close" onClick={() => setOpenId(null)} className="p-0.5 rounded hover:bg-canvas-border/30"><X className="w-3 h-3" /></button>
@@ -125,7 +125,7 @@ export function NoteQueueStrip() {
               onChange={(e) => setDraft(e.target.value)}
               rows={3}
               aria-label="Edit note"
-              className="w-full resize-y bg-canvas-bg/60 rounded-lg border border-canvas-border/60 focus:border-canvas-accent/60 outline-none p-2 text-xs"
+              className="w-full resize-y bg-canvas-bg/60 rounded-lg border border-canvas-line focus:border-canvas-link p-2 text-xs"
             />
           ) : (
             <p data-testid="queue-detail-text" className="whitespace-pre-wrap break-words max-h-40 overflow-auto">{open.text}</p>

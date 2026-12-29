@@ -1,4 +1,5 @@
-import { cloudConfigured, hasCloudSync } from '../../client/src/lib/cloud/entitlement';
+import { cloudConfigured, hasCloudSync, isAllowlisted } from '../../client/src/lib/cloud/entitlement';
+import { upgradeContactEmail } from '../../client/src/lib/cloud/upgrade';
 import {
   SESSION_COOKIE, parseCookies, verifySession, type SessionPayload,
 } from '../../client/src/lib/cloud/session';
@@ -22,6 +23,8 @@ export interface CloudEnv extends TurnstileEnv {
   SESSION_SECRET?: string;
   PRO_ALLOWLIST_EMAILS?: string;
   PAYMENT_LINK_URL?: string;
+  /** Inbox for “I want to pay” mailto + recorded upgrade requests. Defaults to the owner. */
+  UPGRADE_CONTACT_EMAIL?: string;
 }
 
 export interface UserRow {
@@ -72,12 +75,21 @@ export function userIsPro(user: UserRow, env: CloudEnv): boolean {
   return hasCloudSync({ email: user.email, isPro: user.is_pro, allowlist: env.PRO_ALLOWLIST_EMAILS });
 }
 
+/**
+ * Early Cloud Sync gate (before D1 when possible).
+ * - Current allowlist membership always passes.
+ * - session.pro is only a hint that the user was paid at login; requirePro still
+ *   verifies users.is_pro in D1. A stale pro:true from a former allowlist entry
+ *   does NOT grant access once D1 says is_pro=0 and the email is not allowlisted.
+ */
+export function sessionMayAccessCloudSync(session: SessionPayload, env: CloudEnv): boolean {
+  if (isAllowlisted(session.email, env.PRO_ALLOWLIST_EMAILS)) return true;
+  return session.pro === true;
+}
+
+/** @deprecated Prefer sessionMayAccessCloudSync; kept for older imports. */
 export function sessionIsPro(session: SessionPayload, env: CloudEnv): boolean {
-  return hasCloudSync({
-    email: session.email,
-    isPro: session.pro ? 1 : 0,
-    allowlist: env.PRO_ALLOWLIST_EMAILS,
-  });
+  return sessionMayAccessCloudSync(session, env);
 }
 
 export function statusPayload(env: CloudEnv) {
@@ -87,13 +99,31 @@ export function statusPayload(env: CloudEnv) {
     oauthConfigured: cfg.oauth,
     dbConfigured: cfg.db,
     paymentLinkUrl: env.PAYMENT_LINK_URL || null,
+    upgradeContactEmail: upgradeContactEmail(env.UPGRADE_CONTACT_EMAIL),
     ...turnstilePublic(env),
   };
 }
 
+export async function requireSignedIn(request: Request, env: CloudEnv): Promise<
+  | { ok: true; user: UserRow; session: SessionPayload }
+  | { ok: false; response: Response }
+> {
+  const cfg = cloudConfigured(env);
+  if (!cfg.ready) return { ok: false, response: notConfigured('cloud') };
+
+  const session = await readSession(request, env);
+  if (!session) {
+    return { ok: false, response: json({ error: 'Sign in with Google to continue.', signedIn: false }, 401) };
+  }
+  const user = await loadUser(env, session.uid);
+  if (!user) return { ok: false, response: json({ error: 'Sign in with Google to continue.', signedIn: false }, 401) };
+  return { ok: true, user, session };
+}
+
 /**
- * Cloud Sync gate. HMAC cookie + Pro/allowlist are checked before any D1 access
- * so anonymous bots cannot burn database reads or writes.
+ * Cloud Sync gate. Allowlist is re-checked every request. session.pro alone never
+ * grants access without a matching users.is_pro row (so revoked allowlist emails
+ * lose Pro even if their cookie still has pro:true).
  */
 export async function requirePro(request: Request, env: CloudEnv): Promise<
   | { ok: true; user: UserRow; session: SessionPayload }
@@ -106,7 +136,17 @@ export async function requirePro(request: Request, env: CloudEnv): Promise<
   if (!session) {
     return { ok: false, response: json({ error: 'Sign in with Google to use Cloud Sync.', signedIn: false }, 401) };
   }
-  if (!sessionIsPro(session, env)) {
+
+  // Fast path: currently allowlisted → load user (needed for writes) without
+  // trusting a cached session.pro bit.
+  if (isAllowlisted(session.email, env.PRO_ALLOWLIST_EMAILS)) {
+    const user = await loadUser(env, session.uid);
+    if (!user) return { ok: false, response: json({ error: 'Sign in with Google to use Cloud Sync.', signedIn: false }, 401) };
+    return { ok: true, user, session };
+  }
+
+  // Not on the current allowlist. Reject without D1 unless session.pro hints paid.
+  if (!session.pro) {
     return {
       ok: false,
       response: json({
@@ -114,13 +154,16 @@ export async function requirePro(request: Request, env: CloudEnv): Promise<
         signedIn: true,
         isPro: false,
         paymentLinkUrl: env.PAYMENT_LINK_URL || null,
+        upgradeContactEmail: upgradeContactEmail(env.UPGRADE_CONTACT_EMAIL),
       }, 403),
     };
   }
 
+  // session.pro is only a hint — confirm paid flag in D1. Former allowlist users
+  // with a stale pro:true cookie fail here when is_pro is 0.
   const user = await loadUser(env, session.uid);
   if (!user) return { ok: false, response: json({ error: 'Sign in with Google to use Cloud Sync.', signedIn: false }, 401) };
-  if (!userIsPro(user, env)) {
+  if (!user.is_pro) {
     return {
       ok: false,
       response: json({
@@ -128,6 +171,7 @@ export async function requirePro(request: Request, env: CloudEnv): Promise<
         signedIn: true,
         isPro: false,
         paymentLinkUrl: env.PAYMENT_LINK_URL || null,
+        upgradeContactEmail: upgradeContactEmail(env.UPGRADE_CONTACT_EMAIL),
       }, 403),
     };
   }

@@ -1,8 +1,8 @@
 /** Cloud Sync entitlement: paid Pro flag or an allowlisted email. Local canvases never consult this. */
 
+/** Only the owner gets free Cloud Sync by default. */
 export const DEFAULT_PRO_ALLOWLIST = [
   'sheetalsinghssr@gmail.com',
-  'sheetalsinghnew@gmail.com',
 ] as const;
 
 export function parseAllowlist(raw: string | undefined | null): string[] {

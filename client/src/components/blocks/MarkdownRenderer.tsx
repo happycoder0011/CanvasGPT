@@ -53,7 +53,7 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
               return <code className="px-1 py-0.5 rounded bg-canvas-bg text-rose-800 text-xs font-mono">{children}</code>;
             }
             return (
-              <pre className="bg-canvas-bg/60 rounded-lg p-3 mb-2 overflow-x-auto">
+              <pre className="bg-canvas-bg border border-canvas-border rounded-lg p-3 mb-2 overflow-x-auto">
                 <code className="text-xs font-mono text-emerald-900 leading-relaxed">{children}</code>
               </pre>
             );
@@ -68,13 +68,13 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
             <thead className="bg-canvas-bg/40">{children}</thead>
           ),
           th: ({ children }) => (
-            <th className="border border-canvas-border/40 px-2 py-1 text-left text-canvas-muted font-medium">{children}</th>
+            <th className="border border-canvas-border px-2 py-1 text-left text-canvas-text font-medium">{children}</th>
           ),
           td: ({ children }) => (
-            <td className="border border-canvas-border/40 px-2 py-1 text-canvas-text">{children}</td>
+            <td className="border border-canvas-border px-2 py-1 text-canvas-text">{children}</td>
           ),
           a: ({ children, href }) => (
-            <a href={href} className="text-canvas-accent underline hover:text-canvas-highlight" target="_blank" rel="noopener noreferrer">{children}</a>
+            <a href={href} className="text-canvas-link underline hover:text-canvas-text" target="_blank" rel="noopener noreferrer">{children}</a>
           ),
           strong: ({ children }) => <strong className="font-bold text-canvas-text">{children}</strong>,
           em: ({ children }) => <em className="italic text-canvas-muted">{children}</em>,

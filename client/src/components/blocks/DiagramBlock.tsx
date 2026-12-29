@@ -18,12 +18,12 @@ function loadMermaid(): Promise<Mermaid> {
       startOnLoad: false,
       theme: 'neutral',
       themeVariables: {
-        primaryColor: '#efeae0',
-        primaryTextColor: '#1c1917',
-        primaryBorderColor: '#ddd6c8',
-        lineColor: '#6f675c',
-        secondaryColor: '#f4f1ea',
-        tertiaryColor: '#fbf9f4',
+        primaryColor: '#F4F4F5',
+        primaryTextColor: '#18181B',
+        primaryBorderColor: '#71717A',
+        lineColor: '#3F3F46',
+        secondaryColor: '#F8F8F6',
+        tertiaryColor: '#FFFFFF',
         fontFamily: 'ui-monospace, monospace',
         fontSize: '12px',
       },
@@ -147,7 +147,7 @@ export function DiagramBlock({ block, onChange, isSelected, isEditing = false }:
     return (
       <div className="w-full h-full flex flex-col">
         <div className="px-2 py-1 border-b border-canvas-border/30 shrink-0">
-          <span className="text-[10px] font-mono text-canvas-muted uppercase">editing diagram</span>
+          <span className="text-xs font-mono text-canvas-muted uppercase">editing diagram</span>
         </div>
         <textarea
           ref={textareaRef}
@@ -155,7 +155,7 @@ export function DiagramBlock({ block, onChange, isSelected, isEditing = false }:
           onChange={handleChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="flex-1 w-full bg-transparent text-canvas-text font-mono text-xs leading-relaxed p-2 outline-none resize-none"
+          className="flex-1 w-full bg-transparent text-canvas-text font-mono text-xs leading-relaxed p-2 resize-none"
           placeholder={"graph TD\n  A --> B\n  B --> C"}
           spellCheck={false}
         />
@@ -175,12 +175,12 @@ export function DiagramBlock({ block, onChange, isSelected, isEditing = false }:
         />
       ) : error ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-2 p-4">
-          <p className="text-red-400 text-xs text-center">{error}</p>
-          <p className="text-canvas-muted/50 text-[10px]">Double-click to edit</p>
+          <p className="text-red-700 text-xs text-center">{error}</p>
+          <p className="text-canvas-muted text-xs">Double-click to edit</p>
         </div>
       ) : (
         <div className="flex-1 flex items-center justify-center">
-          <p className="text-canvas-muted/50 text-sm italic">Double-click to add diagram...</p>
+          <p className="text-canvas-muted text-sm italic">Double-click to add diagram...</p>
         </div>
       )}
     </div>

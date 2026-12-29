@@ -29,8 +29,8 @@ function SwitcherBody() {
 
   return (
     <div className="fixed inset-0 z-[115] flex items-start justify-center pt-[18vh] bg-black/40" onClick={close}>
-      <div data-testid="quick-switcher" className="w-[440px] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-canvas-border/50">
+      <div role="dialog" aria-modal="true" aria-label="Switch canvas" data-testid="quick-switcher" className="w-[440px] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-canvas-line">
           <Search className="w-4 h-4 text-canvas-muted" />
           <input
             autoFocus
@@ -45,7 +45,7 @@ function SwitcherBody() {
               if (e.key === 'Enter') go(items[sel]?.n.id);
             }}
             placeholder="Switch to canvas…"
-            className="flex-1 bg-transparent outline-none text-sm text-canvas-text placeholder:text-canvas-muted/50"
+            className="flex-1 bg-transparent text-sm text-canvas-text placeholder:text-canvas-muted"
           />
         </div>
         <ul className="max-h-72 overflow-y-auto p-1">
@@ -58,7 +58,7 @@ function SwitcherBody() {
                 className={cn('w-full text-left px-3 py-1.5 rounded-lg text-xs flex justify-between gap-3', i === sel ? 'bg-canvas-accent/15 text-canvas-text' : 'text-canvas-muted')}
               >
                 <span className="truncate">{x.path}</span>
-                {x.n.id === activeId && <span className="text-[10px] text-canvas-accent shrink-0">open</span>}
+                {x.n.id === activeId && <span className="text-xs text-canvas-accent shrink-0">open</span>}
               </button>
             </li>
           ))}

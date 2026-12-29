@@ -29,11 +29,11 @@ export function Sidebar() {
           aria-label="Open canvases sidebar"
           title="Canvases"
           onClick={() => setOpen(true)}
-          className="w-9 h-9 rounded-xl bg-canvas-surface/90 border border-canvas-border text-canvas-muted hover:text-canvas-text flex items-center justify-center shadow-lg"
+          className="w-9 h-9 rounded-xl bg-canvas-surface border border-canvas-border text-canvas-muted hover:text-canvas-text flex items-center justify-center shadow-lg"
         >
           <PanelLeftOpen className="w-4 h-4" />
         </button>
-        <span data-testid="current-canvas-name" className="text-[11px] text-canvas-muted max-w-[180px] truncate select-none max-sm:hidden">{activeName}</span>
+        <span data-testid="current-canvas-name" className="text-xs text-canvas-muted max-w-[180px] truncate select-none max-sm:hidden">{activeName}</span>
       </div>
     );
   }
@@ -67,7 +67,7 @@ function SidebarPanel({ close }: { close: () => void }) {
       onKeyDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center justify-between px-3 py-3 border-b border-canvas-border/50">
+      <div className="flex items-center justify-between px-3 py-3 border-b border-canvas-line">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-md border border-canvas-border bg-canvas-bg flex items-center justify-center">
             <Sparkles className="w-3.5 h-3.5 text-canvas-accent" />
@@ -122,7 +122,7 @@ function SidebarPanel({ close }: { close: () => void }) {
         />
       </div>
 
-      <div className="px-3 py-2 border-t border-canvas-border/50 flex items-center justify-between text-[10px] text-canvas-muted/60">
+      <div className="px-3 py-2 border-t border-canvas-line flex items-center justify-between text-xs text-canvas-muted">
         <a href="https://sheetal.me" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:text-canvas-accent">
           Built by Sheetal <ExternalLink className="w-2.5 h-2.5" />
         </a>
@@ -159,7 +159,7 @@ interface LevelProps {
 
 function TreeLevel(props: LevelProps) {
   const kids = childrenOf(props.index, props.parentId);
-  if (props.parentId === null && kids.length === 0) return <p className="text-[11px] text-canvas-muted/60 px-2 py-3">No canvases yet.</p>;
+  if (props.parentId === null && kids.length === 0) return <p className="text-xs text-canvas-muted px-2 py-3">No canvases yet.</p>;
   return (
     <ul role={props.parentId === null ? 'tree' : 'group'}>
       {kids.map((n) => (
@@ -268,7 +268,7 @@ function RenameInput({ node, done }: { node: WsNode; done: () => void }) {
         if (e.key === 'Enter') commit();
         if (e.key === 'Escape') { finished.current = true; done(); }
       }}
-      className="flex-1 min-w-0 bg-canvas-bg text-canvas-text text-xs rounded px-1.5 py-0.5 outline-none border border-canvas-accent/50"
+      className="flex-1 min-w-0 bg-canvas-bg text-canvas-text text-xs rounded px-1.5 py-0.5 border border-canvas-accent/50"
     />
   );
 }
@@ -280,7 +280,7 @@ function ConfirmDelete({ node, close }: { node: WsNode; close: () => void }) {
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50" onClick={close}>
       <div role="alertdialog" aria-label="Confirm delete" data-testid="confirm-delete" className="w-[340px] bg-canvas-surface border border-canvas-border rounded-2xl p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-sm font-semibold text-canvas-text">Delete “{node.name}”?</h2>
-        <p className="text-[11px] text-canvas-muted">
+        <p className="text-xs text-canvas-muted">
           {node.type === 'folder' ? `This deletes the folder and ${n} canvas${n === 1 ? '' : 'es'} inside it.` : 'This deletes the canvas and everything on it.'} This can’t be undone; export first to keep a copy.
         </p>
         <div className="flex justify-end gap-2">

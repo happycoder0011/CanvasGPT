@@ -41,7 +41,7 @@ function Body() {
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={close}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50" onClick={close}>
       <div role="dialog" aria-label="Export PDF" data-testid="pdf-dialog" className="w-[380px] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl p-5 space-y-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -51,7 +51,7 @@ function Body() {
           <button onClick={close} aria-label="Close" className="p-1 rounded-lg text-canvas-muted hover:text-canvas-text"><X className="w-4 h-4" /></button>
         </div>
         <div className="space-y-1.5">
-          <div className="text-[11px] text-canvas-muted">Scope</div>
+          <div className="text-xs text-canvas-muted">Scope</div>
           <div className="flex gap-2">
             <button className={seg(o.scope === 'canvas')} onClick={() => setO({ ...o, scope: 'canvas' })}>Whole canvas</button>
             <button className={seg(o.scope === 'selection')} disabled={!hasSelection} onClick={() => setO({ ...o, scope: 'selection' })}>Selection</button>
@@ -65,7 +65,7 @@ function Body() {
             </label>
           ))}
         </div>
-        <p className="text-[10px] text-canvas-muted/70">Laid out as a reading document: one column, book → chapters → notes in reading order, with a table of contents for longer canvases. Links become short “See also” lines. Text stays selectable.</p>
+        <p className="text-xs text-canvas-muted">Laid out as a reading document: one column, book → chapters → notes in reading order, with a table of contents for longer canvases. Links become short “See also” lines. Text stays selectable.</p>
         <button data-testid="pdf-export-btn" disabled={busy} onClick={() => void run()} className="w-full py-2.5 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90 disabled:opacity-50 flex items-center justify-center gap-2">
           {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Export PDF
         </button>

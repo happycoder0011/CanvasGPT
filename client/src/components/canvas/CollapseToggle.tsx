@@ -23,7 +23,7 @@ export function CollapseToggle({ block, selected }: { block: Block; selected: bo
       aria-pressed={collapsed}
       className={cn(
         'absolute z-[15] right-1.5 bottom-1.5 w-5 h-5 rounded flex items-center justify-center',
-        'bg-canvas-surface/90 border border-canvas-border/70 text-canvas-muted shadow-sm',
+        'bg-canvas-surface border border-canvas-border/70 text-canvas-muted shadow-sm',
         'hover:text-canvas-text hover:border-canvas-accent/60 touch-manipulation',
         'transition-opacity',
         collapsed || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',

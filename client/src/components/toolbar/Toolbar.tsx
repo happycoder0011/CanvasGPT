@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Network,
   Undo2,
+  Redo2,
   Download,
   Upload,
   Settings,
@@ -126,8 +127,12 @@ export function Toolbar() {
   const selectedBlockIds = useCanvasStore((s) => s.selectedBlockIds);
   const addConnection = useCanvasStore((s) => s.addConnection);
   const connectSourceId = useCanvasStore((s) => s.connectSourceId);
+  const undoLabel = useCanvasStore((s) => s.undoStack[s.undoStack.length - 1]?.label ?? null);
+  const redoLabel = useCanvasStore((s) => s.redoStack[s.redoStack.length - 1]?.label ?? null);
   const marqueeMode = useUIStore((s) => s.marqueeMode);
   const setMarqueeMode = useUIStore((s) => s.setMarqueeMode);
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+  const mod = isMac ? '⌘' : 'Ctrl';
 
   const handleToolClick = (mode: ToolMode) => {
     if (isBlockTool(mode)) {
@@ -137,7 +142,7 @@ export function Toolbar() {
 
     if (mode === 'connect') {
       if (selectedBlockIds.length === 2) {
-        addConnection(selectedBlockIds[0]!, selectedBlockIds[1]!);
+        addConnection(selectedBlockIds[0]!, selectedBlockIds[1]!, { undoable: true });
         setActiveTool('select');
         return;
       }
@@ -149,7 +154,7 @@ export function Toolbar() {
   };
 
   return (
-    <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 max-sm:top-16 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:items-stretch">
+    <div role="toolbar" aria-label="Canvas tools" className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 max-sm:top-16 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:items-stretch">
       <div className="flex items-center gap-1 px-2 py-1.5 bg-canvas-surface border border-canvas-border rounded-lg shadow-sm max-sm:overflow-x-auto max-sm:max-w-full">
         {tools.map(({ mode, icon: Icon, label }) => (
           <button
@@ -163,6 +168,7 @@ export function Toolbar() {
             )}
             title={label}
             aria-label={label}
+            aria-pressed={activeTool === mode}
           >
             <Icon className="w-4 h-4" />
           </button>
@@ -186,21 +192,21 @@ export function Toolbar() {
         <button
           onClick={cameraActions.zoomIn}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Zoom in (⌘ +)"
+          title="Zoom in (⌘ +)" aria-label="Zoom in"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
         <button
           onClick={cameraActions.zoomOut}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Zoom out (⌘ −)"
+          title="Zoom out (⌘ −)" aria-label="Zoom out"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
         <div className="w-px h-6 bg-canvas-border mx-1" />
         <button
           onClick={() => {
-            const n = useCanvasStore.getState().autoLayout();
+            const n = useCanvasStore.getState().autoLayout(undefined, 'LR', { undoable: true });
             useUIStore.getState().toast(n ? `Tidied ${n} connected blocks` : 'Nothing connected to lay out');
           }}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
@@ -210,15 +216,32 @@ export function Toolbar() {
           <Network className="w-4 h-4" />
         </button>
         <button
+          type="button"
+          data-testid="undo-button"
+          disabled={!undoLabel}
           onClick={() => {
             const label = useCanvasStore.getState().undo();
             useUIStore.getState().toast(label ? `Undid: ${label}` : 'Nothing to undo');
           }}
-          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Undo agent change (Cmd+Shift+Z)"
-          aria-label="Undo agent change"
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-canvas-muted"
+          title={undoLabel ? `Undo: ${undoLabel} (${mod}+Z)` : `Nothing to undo (${mod}+Z)`}
+          aria-label={undoLabel ? `Undo ${undoLabel}` : 'Undo'}
         >
           <Undo2 className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          data-testid="redo-button"
+          disabled={!redoLabel}
+          onClick={() => {
+            const label = useCanvasStore.getState().redo();
+            useUIStore.getState().toast(label ? `Redid: ${label}` : 'Nothing to redo');
+          }}
+          className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-canvas-muted"
+          title={redoLabel ? `Redo: ${redoLabel} (${mod}+Shift+Z)` : `Nothing to redo (${mod}+Shift+Z)`}
+          aria-label={redoLabel ? `Redo ${redoLabel}` : 'Redo'}
+        >
+          <Redo2 className="w-4 h-4" />
         </button>
         <div className="w-px h-6 bg-canvas-border mx-1" />
         <ExportMenu />
@@ -234,7 +257,7 @@ export function Toolbar() {
         <button
           onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
           className="p-2 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
-          title="Reset view"
+          title="Reset view" aria-label="Reset view"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -250,7 +273,7 @@ export function Toolbar() {
       </div>
 
       {activeTool === 'connect' && (
-        <div className="px-3 py-1 rounded-full bg-canvas-surface/90 border border-canvas-border text-[11px] text-canvas-muted shadow">
+        <div className="px-3 py-1 rounded-full bg-canvas-surface border border-canvas-border text-xs text-canvas-muted shadow">
           {connectSourceId
             ? 'Click a target block to link them'
             : selectedBlockIds.length === 1

@@ -11,13 +11,13 @@ export function SourceToggle({ source }: { source: string }) {
         data-show-original="true"
         aria-expanded={open}
         aria-label={open ? 'Hide original' : 'Show original'}
-        className="text-[10px] uppercase tracking-wider text-canvas-muted hover:text-canvas-text"
+        className="text-xs uppercase tracking-wider text-canvas-muted hover:text-canvas-text"
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
       >
         {open ? 'Hide original' : 'Show original'}
       </button>
       {open && (
-        <p className={cn('mt-1 text-[11px] leading-relaxed text-canvas-muted/90 whitespace-pre-wrap break-words')}>
+        <p className={cn('mt-1 text-xs leading-relaxed text-canvas-muted whitespace-pre-wrap break-words')}>
           {source}
         </p>
       )}
