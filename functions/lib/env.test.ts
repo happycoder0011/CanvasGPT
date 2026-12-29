@@ -14,6 +14,7 @@ function trackingDb(user: UserRow | null = null) {
         run: async () => ({}),
       };
     },
+    batch: async (stmts) => Promise.all(stmts.map(async (s) => s.run())),
   };
   return { db, calls };
 }

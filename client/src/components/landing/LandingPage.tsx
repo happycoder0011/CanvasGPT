@@ -59,10 +59,40 @@ export function LandingPage() {
           >
             Start a free local canvas
           </button>
-          <a href="#pricing" className="btn btn-secondary no-underline">
-            See pricing
+          <a href="#templates" className="btn btn-secondary no-underline">
+            See templates
+          </a>
+          <a href="#pricing" className="btn btn-quiet no-underline text-sm">
+            Pricing
           </a>
         </div>
+
+        <section id="templates" className="mt-16" data-testid="landing-templates">
+          <h2 className="text-lg">Three ways to map your thinking</h2>
+          <p className="mt-2 text-sm leading-relaxed text-canvas-muted max-w-xl">
+            Each canvas picks a template. The agent, offline rules, and labels follow it — and you can rename the hierarchy anytime.
+          </p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            <article className="rounded-xl border border-canvas-border bg-canvas-surface p-5">
+              <h3 className="text-base font-medium">Book</h3>
+              <p className="mt-2 text-sm leading-relaxed text-canvas-muted">
+                Chapters, key ideas, quotes, and takeaways while you read.
+              </p>
+            </article>
+            <article className="rounded-xl border border-canvas-border bg-canvas-surface p-5">
+              <h3 className="text-base font-medium">Research</h3>
+              <p className="mt-2 text-sm leading-relaxed text-canvas-muted">
+                Topics, sources, methods, findings, scope, and future work for papers and studies.
+              </p>
+            </article>
+            <article className="rounded-xl border border-canvas-border bg-canvas-surface p-5">
+              <h3 className="text-base font-medium">Notes</h3>
+              <p className="mt-2 text-sm leading-relaxed text-canvas-muted">
+                A flexible hierarchy with neutral labels you can rename to fit any project.
+              </p>
+            </article>
+          </div>
+        </section>
 
         <section id="pricing" className="mt-16 grid gap-4 sm:grid-cols-2">
           <article className="rounded-xl border border-canvas-border bg-canvas-surface p-5">

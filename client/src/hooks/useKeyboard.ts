@@ -1,6 +1,7 @@
 import { escapeConsumed } from '@/lib/escape';
 import { exportCanvas } from '@/lib/io/importExport';
 import { useUIStore } from '@/stores/ui.store';
+import { useSettingsStore } from '@/stores/settings.store';
 import { useEffect } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useInlineChatStore } from '@/stores/inline-chat.store';
@@ -9,15 +10,40 @@ import type { ToolMode } from '@/types';
 import { pushAfterExpand } from '@/lib/push';
 import { visualRect } from '@/lib/collapse';
 
-const TOOL_SHORTCUTS: Record<string, ToolMode> = {
+export const TOOL_SHORTCUTS: Record<string, ToolMode> = {
   v: 'select',
   t: 'text',
   c: 'code',
   n: 'note',
   d: 'diagram',
+  b: 'table',
   p: 'drawing',
   l: 'connect',
 };
+
+export function isMarqueeToggleKey(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+): boolean {
+  return !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm';
+}
+
+export function isAutoLayoutKey(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+): boolean {
+  return e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'a';
+}
+
+export function isSettingsKey(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+): boolean {
+  return e.key === ',' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+}
+
+export function isImportKey(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+): boolean {
+  return (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i';
+}
 
 export function isEditingText(el: Element | null = document.activeElement): boolean {
   if (!el) return false;
@@ -43,6 +69,16 @@ export function shouldDeleteSelection(
     return false;
   }
   return true;
+}
+
+function triggerToolbarImport() {
+  if (typeof document === 'undefined') return;
+  (document.querySelector('[data-testid="import-input"]') as HTMLInputElement | null)?.click();
+}
+
+function runAutoLayout() {
+  const n = useCanvasStore.getState().autoLayout(undefined, 'LR', { undoable: true });
+  useUIStore.getState().toast(n ? `Tidied ${n} connected blocks` : 'Nothing connected to lay out');
 }
 
 /** Cmd/Ctrl+S exports the canvas from anywhere (capture phase, so text inputs don't swallow it). */
@@ -202,6 +238,13 @@ export function useKeyboard() {
         return;
       }
 
+      // Cmd/Ctrl+Shift+I — Import via toolbar file picker
+      if (isImportKey(e)) {
+        e.preventDefault();
+        triggerToolbarImport();
+        return;
+      }
+
       if (meta) return;
 
       // Hold Space to pan
@@ -223,6 +266,25 @@ export function useKeyboard() {
         } else {
           store.setActiveTool(tool);
         }
+        return;
+      }
+
+      if (isMarqueeToggleKey(e)) {
+        e.preventDefault();
+        const ui = useUIStore.getState();
+        ui.setMarqueeMode(!ui.marqueeMode);
+        return;
+      }
+
+      if (isAutoLayoutKey(e)) {
+        e.preventDefault();
+        runAutoLayout();
+        return;
+      }
+
+      if (isSettingsKey(e)) {
+        e.preventDefault();
+        useSettingsStore.getState().toggleSettings();
       }
     }
 

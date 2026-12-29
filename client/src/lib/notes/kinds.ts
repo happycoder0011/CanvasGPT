@@ -25,6 +25,14 @@ export const KIND_META: Record<NoteKind, KindMeta> = {
   takeaway:   { label: 'Takeaway',   blockType: 'text', color: '#15803D', glyph: '✓',  size: { width: 250, height: 120 } },
   summary:    { label: 'Summary',    blockType: 'text', color: '#B45309', glyph: 'Σ',  size: { width: 320, height: 200 } },
   answer:     { label: 'Answer',     blockType: 'text', color: '#0369A1', glyph: '↳',  size: { width: 300, height: 160 } },
+  topic:      { label: 'Topic',      blockType: 'text', color: '#5B21B6', glyph: '◈',  size: { width: 280, height: 120 } },
+  source:     { label: 'Source',     blockType: 'text', color: '#0F766E', glyph: '📄', size: { width: 280, height: 130 } },
+  finding:    { label: 'Finding',    blockType: 'text', color: '#1D4ED8', glyph: '◇',  size: { width: 260, height: 130 } },
+  method:     { label: 'Method',     blockType: 'text', color: '#0369A1', glyph: '⚙',  size: { width: 260, height: 120 } },
+  scope:      { label: 'Scope',      blockType: 'note', color: '#B45309', glyph: '◎',  size: { width: 280, height: 140 } },
+  future:     { label: 'Future work', blockType: 'note', color: '#7C3AED', glyph: '→',  size: { width: 280, height: 130 } },
+  section:    { label: 'Section',    blockType: 'text', color: '#4F46E5', glyph: '§',  size: { width: 260, height: 110 } },
+  note:       { label: 'Note',       blockType: 'note', color: '#475569', glyph: '•',  size: { width: 250, height: 120 } },
 };
 
 export const NOTE_KINDS = Object.keys(KIND_META) as NoteKind[];

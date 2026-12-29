@@ -1,5 +1,15 @@
 /** Dodo Payments API + Standard Webhooks verification (no SDK dependency). */
 
+/** Minimal D1 surface used by webhook helpers (avoids a type cycle with env.ts). */
+interface DodoD1 {
+  prepare(query: string): {
+    bind(...values: unknown[]): {
+      first<T = Record<string, unknown>>(): Promise<T | null>;
+      run(): Promise<unknown>;
+    };
+  };
+}
+
 export type DodoEnvironment = 'test_mode' | 'live_mode';
 export type DodoPlan = 'monthly' | 'annual';
 
@@ -206,4 +216,116 @@ export function subscriptionActionForEvent(type: string, status?: string | null)
   }
   if (type === 'refund.succeeded') return 'revoke';
   return 'ignore';
+}
+
+export interface DodoWebhookPayload {
+  type?: string;
+  data?: Record<string, unknown>;
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+function dig(root: unknown, ...keys: string[]): unknown {
+  let cur: unknown = root;
+  for (const k of keys) {
+    if (!cur || typeof cur !== 'object') return undefined;
+    cur = (cur as Record<string, unknown>)[k];
+  }
+  return cur;
+}
+
+export function extractWebhookCustomerId(data: Record<string, unknown> | undefined): string | null {
+  if (!data) return null;
+  return str(data.customer_id)
+    || str(dig(data, 'customer', 'customer_id'))
+    || str(dig(data, 'customer', 'id'))
+    || str(dig(data, 'subscription', 'customer', 'customer_id'))
+    || str(dig(data, 'payment', 'customer', 'customer_id'));
+}
+
+export function extractWebhookSubscriptionId(data: Record<string, unknown> | undefined): string | null {
+  if (!data) return null;
+  return str(data.subscription_id)
+    || str(dig(data, 'subscription', 'subscription_id'))
+    || str(dig(data, 'subscription', 'id'));
+}
+
+export function extractWebhookStatus(data: Record<string, unknown> | undefined): string | null {
+  if (!data) return null;
+  return str(data.status) || str(dig(data, 'subscription', 'status'));
+}
+
+export function extractWebhookMetadataUserId(data: Record<string, unknown> | undefined): string | null {
+  if (!data) return null;
+  const fromMeta = (meta: unknown) => {
+    if (!meta || typeof meta !== 'object') return null;
+    return str((meta as Record<string, unknown>).user_id);
+  };
+  return fromMeta(data.metadata) || fromMeta(dig(data, 'subscription', 'metadata'));
+}
+
+export async function webhookEventSeen(db: DodoD1, webhookId: string): Promise<boolean> {
+  const row = await db.prepare('SELECT id FROM webhook_events WHERE id = ?')
+    .bind(webhookId)
+    .first<{ id: string }>();
+  return !!row;
+}
+
+export async function markWebhookEvent(db: DodoD1, webhookId: string, when = new Date().toISOString()): Promise<void> {
+  await db.prepare('INSERT OR IGNORE INTO webhook_events (id, source, processed_at) VALUES (?, ?, ?)')
+    .bind(webhookId, 'dodo', when)
+    .run();
+}
+
+/**
+ * Apply subscription / refund webhook side effects to users.is_pro and Dodo ids.
+ * Returns the grant action taken, or `ignore` when the event does not map to a user.
+ */
+export async function applyDodoWebhookEvent(
+  db: DodoD1,
+  payload: DodoWebhookPayload,
+  now = new Date().toISOString(),
+): Promise<SubscriptionGrantAction> {
+  const type = payload.type || '';
+  const data = payload.data;
+  const action = subscriptionActionForEvent(type, extractWebhookStatus(data));
+  if (action === 'ignore') return action;
+
+  const customerId = extractWebhookCustomerId(data);
+  const subscriptionId = extractWebhookSubscriptionId(data);
+  const status = extractWebhookStatus(data);
+
+  let userId = extractWebhookMetadataUserId(data);
+  if (!userId && customerId) {
+    const row = await db.prepare('SELECT id FROM users WHERE dodo_customer_id = ?')
+      .bind(customerId)
+      .first<{ id: string }>();
+    userId = row?.id ?? null;
+  }
+  if (!userId) return 'ignore';
+
+  const isPro = action === 'grant' ? 1 : 0;
+  const subscriptionStatus = status
+    || (action === 'grant' ? 'active' : type.replace(/^subscription\./, ''));
+
+  await db.prepare(
+    `UPDATE users SET
+      is_pro = ?,
+      dodo_customer_id = COALESCE(?, dodo_customer_id),
+      dodo_subscription_id = COALESCE(?, dodo_subscription_id),
+      subscription_status = ?,
+      updated_at = ?
+    WHERE id = ?`,
+  ).bind(
+    isPro,
+    customerId,
+    subscriptionId,
+    subscriptionStatus,
+    now,
+    userId,
+  ).run();
+
+  return action;
 }

@@ -62,10 +62,11 @@ describe('proxy: server env fallbacks and status', () => {
   it('reports booleans for XAI, OPENAI, ANTHROPIC and GEMINI only', () => {
     expect(serverKeyStatus({ XAI_API_KEY: 'a', OPENAI_API_KEY: ' ' })).toEqual({ xai: true, openai: false, anthropic: false, gemini: false });
   });
-  it('does not hand out the shared Gemini (inline AI) key unless AGENT_ALLOW_SHARED_GEMINI is set', () => {
-    expect(serverKeyFor('gemini', { GEMINI_API_KEY: 'g' })).toBeUndefined();
+  it('hands out shared Gemini when the key is set, unless AGENT_ALLOW_SHARED_GEMINI denies it', () => {
+    expect(serverKeyFor('gemini', { GEMINI_API_KEY: 'g' })).toBe('g');
     expect(serverKeyFor('gemini', { GEMINI_API_KEY: 'g', AGENT_ALLOW_SHARED_GEMINI: '1' })).toBe('g');
-    expect(serverKeyFor('gemini', { GEMINI_API_KEY: 'g', AGENT_ALLOW_SHARED_GEMINI: 'true' })).toBe('g');
+    expect(serverKeyFor('gemini', { GEMINI_API_KEY: 'g', AGENT_ALLOW_SHARED_GEMINI: '0' })).toBeUndefined();
+    expect(serverKeyFor('gemini', { GEMINI_API_KEY: 'g', AGENT_ALLOW_SHARED_GEMINI: 'false' })).toBeUndefined();
   });
   it('status needs no body and never contains key material', async () => {
     const out = await handleAgent({ action: 'status', headers: headers(), env: { XAI_API_KEY: 'sekrit-value' } });

@@ -29,20 +29,21 @@ import { cameraActions } from '@/lib/cameraController';
 import { useSettingsStore } from '@/stores/settings.store';
 import { beginImport, exportCanvas } from '@/lib/io/importExport';
 import { useUIStore } from '@/stores/ui.store';
+import { IconButton, Tooltip } from '@/components/ui/Tooltip';
 
-const tools: { mode: ToolMode; icon: React.FC<{ className?: string }>; label: string }[] = [
-  { mode: 'select', icon: MousePointer2, label: 'Select (V)' },
-  { mode: 'pan', icon: Hand, label: 'Pan (Space)' },
-  { mode: 'text', icon: Type, label: 'Text (T)' },
-  { mode: 'code', icon: Code2, label: 'Code (C)' },
-  { mode: 'note', icon: StickyNote, label: 'Note (N)' },
-  { mode: 'diagram', icon: GitBranch, label: 'Diagram (D)' },
-  { mode: 'table', icon: Table, label: 'Table' },
-  { mode: 'drawing', icon: Pencil, label: 'Draw (P)' },
-  { mode: 'connect', icon: Spline, label: 'Connect (L)' },
+const tools: { mode: ToolMode; icon: React.FC<{ className?: string }>; label: string; shortcut?: string }[] = [
+  { mode: 'select', icon: MousePointer2, label: 'Select', shortcut: 'V' },
+  { mode: 'pan', icon: Hand, label: 'Pan', shortcut: 'Space' },
+  { mode: 'text', icon: Type, label: 'Text', shortcut: 'T' },
+  { mode: 'code', icon: Code2, label: 'Code', shortcut: 'C' },
+  { mode: 'note', icon: StickyNote, label: 'Note', shortcut: 'N' },
+  { mode: 'diagram', icon: GitBranch, label: 'Diagram', shortcut: 'D' },
+  { mode: 'table', icon: Table, label: 'Table', shortcut: 'B' },
+  { mode: 'drawing', icon: Pencil, label: 'Draw', shortcut: 'P' },
+  { mode: 'connect', icon: Spline, label: 'Connect', shortcut: 'L' },
 ];
 
-function ExportMenu() {
+function ExportMenu({ mod }: { mod: string }) {
   const [open, setOpen] = React.useState(false);
   const hasSelection = useCanvasStore((s) => s.selectedBlockIds.length > 0);
   const ref = React.useRef<HTMLDivElement>(null);
@@ -60,16 +61,17 @@ function ExportMenu() {
   const item = 'btn btn-quiet w-full justify-start text-left px-3 py-1.5 text-xs rounded-lg text-canvas-text';
   return (
     <div className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="btn-icon"
-        title="Export (Cmd+S)"
-        aria-label="Export"
-        aria-expanded={open}
-      >
-        <Download className="w-4 h-4" aria-hidden />
-      </button>
+      <Tooltip label="Export" shortcut={`${mod}S`}>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="btn-icon"
+          aria-label="Export"
+          aria-expanded={open}
+        >
+          <Download className="w-4 h-4" aria-hidden />
+        </button>
+      </Tooltip>
       {open && (
         <div role="menu" data-testid="export-menu" className="absolute top-full mt-2 right-0 w-56 p-1 bg-canvas-surface border border-canvas-border rounded-xl shadow-2xl z-50">
           <button type="button" role="menuitem" className={item} onClick={() => run(false)}>Canvas (.canvasgpt.json) <span className="text-canvas-muted float-right">⌘S</span></button>
@@ -92,19 +94,20 @@ function ExportMenuExtras({ close }: { close: () => void }) {
   );
 }
 
-function ImportButton() {
+function ImportButton({ mod }: { mod: string }) {
   const input = React.useRef<HTMLInputElement>(null);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => input.current?.click()}
-        className="btn-icon"
-        title="Import .canvasgpt.json (or drop a file on the canvas)"
-        aria-label="Import"
-      >
-        <Upload className="w-4 h-4" aria-hidden />
-      </button>
+      <Tooltip label="Import .canvasgpt.json" shortcut={`${mod}Shift+I`}>
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          className="btn-icon"
+          aria-label="Import"
+        >
+          <Upload className="w-4 h-4" aria-hidden />
+        </button>
+      </Tooltip>
       <input
         ref={input}
         type="file"
@@ -155,123 +158,100 @@ export function Toolbar() {
     setActiveTool(mode);
   };
 
+  const runAutoLayout = () => {
+    const n = useCanvasStore.getState().autoLayout(undefined, 'LR', { undoable: true });
+    useUIStore.getState().toast(n ? `Tidied ${n} connected blocks` : 'Nothing connected to lay out');
+  };
+
   return (
     <div role="toolbar" aria-label="Canvas tools" className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1 max-sm:top-16 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:items-stretch">
       <div className="flex items-center gap-1 px-2 py-1.5 bg-canvas-surface border border-canvas-border rounded-lg shadow-sm max-sm:overflow-x-auto max-sm:max-w-full">
-        {tools.map(({ mode, icon: Icon, label }) => (
-          <button
-            type="button"
+        {tools.map(({ mode, icon: Icon, label, shortcut }) => (
+          <IconButton
             key={mode}
+            label={label}
+            shortcut={shortcut}
             onClick={() => handleToolClick(mode)}
-            className={cn('btn-icon', activeTool === mode && 'is-active')}
-            title={label}
-            aria-label={label}
+            className={cn(activeTool === mode && 'is-active')}
             aria-pressed={activeTool === mode}
           >
             <Icon className="w-4 h-4" aria-hidden />
-          </button>
+          </IconButton>
         ))}
-        <button
-          type="button"
+        <IconButton
+          label="Marquee select (drag on empty canvas; Shift adds to selection)"
+          shortcut="M"
           data-testid="tool-marquee"
           aria-pressed={marqueeMode}
           onClick={() => setMarqueeMode(!marqueeMode)}
-          className={cn('btn-icon', marqueeMode && 'is-active')}
-          title="Marquee select: drag on empty canvas to select several nodes (or hold Shift)"
-          aria-label="Marquee select"
+          className={cn(marqueeMode && 'is-active')}
         >
           <BoxSelect className="w-4 h-4" aria-hidden />
-        </button>
+        </IconButton>
 
         <div className="w-px h-6 bg-canvas-border mx-1" aria-hidden />
 
-        <button
-          type="button"
-          onClick={cameraActions.zoomIn}
-          className="btn-icon"
-          title="Zoom in (⌘ +)" aria-label="Zoom in"
-        >
+        <IconButton label="Zoom in" shortcut={`${mod} +`} onClick={cameraActions.zoomIn}>
           <ZoomIn className="w-4 h-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={cameraActions.zoomOut}
-          className="btn-icon"
-          title="Zoom out (⌘ −)" aria-label="Zoom out"
-        >
+        </IconButton>
+        <IconButton label="Zoom out" shortcut={`${mod} −`} onClick={cameraActions.zoomOut}>
           <ZoomOut className="w-4 h-4" aria-hidden />
-        </button>
+        </IconButton>
         <div className="w-px h-6 bg-canvas-border mx-1" aria-hidden />
-        <button
-          type="button"
-          onClick={() => {
-            const n = useCanvasStore.getState().autoLayout(undefined, 'LR', { undoable: true });
-            useUIStore.getState().toast(n ? `Tidied ${n} connected blocks` : 'Nothing connected to lay out');
-          }}
-          className="btn-icon"
-          title="Auto-layout"
-          aria-label="Auto-layout"
-        >
+        <IconButton label="Auto-layout" shortcut="Shift+A" onClick={runAutoLayout}>
           <Network className="w-4 h-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          data-testid="undo-button"
-          disabled={!undoLabel}
-          onClick={() => {
-            const label = useCanvasStore.getState().undo();
-            useUIStore.getState().toast(label ? `Undid: ${label}` : 'Nothing to undo');
-          }}
-          className="btn-icon"
-          title={undoLabel ? `Undo: ${undoLabel} (${mod}+Z)` : `Nothing to undo (${mod}+Z)`}
-          aria-label={undoLabel ? `Undo ${undoLabel}` : 'Undo'}
-        >
-          <Undo2 className="w-4 h-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          data-testid="redo-button"
-          disabled={!redoLabel}
-          onClick={() => {
-            const label = useCanvasStore.getState().redo();
-            useUIStore.getState().toast(label ? `Redid: ${label}` : 'Nothing to redo');
-          }}
-          className="btn-icon"
-          title={redoLabel ? `Redo: ${redoLabel} (${mod}+Shift+Z)` : `Nothing to redo (${mod}+Shift+Z)`}
-          aria-label={redoLabel ? `Redo ${redoLabel}` : 'Redo'}
-        >
-          <Redo2 className="w-4 h-4" aria-hidden />
-        </button>
+        </IconButton>
+        <Tooltip label={undoLabel ? `Undo: ${undoLabel}` : 'Nothing to undo'} shortcut={`${mod}Z`}>
+          <button
+            type="button"
+            data-testid="undo-button"
+            disabled={!undoLabel}
+            onClick={() => {
+              const label = useCanvasStore.getState().undo();
+              useUIStore.getState().toast(label ? `Undid: ${label}` : 'Nothing to undo');
+            }}
+            className="btn-icon"
+            aria-label={undoLabel ? `Undo ${undoLabel}` : 'Undo'}
+          >
+            <Undo2 className="w-4 h-4" aria-hidden />
+          </button>
+        </Tooltip>
+        <Tooltip label={redoLabel ? `Redo: ${redoLabel}` : 'Nothing to redo'} shortcut={`${mod}Shift+Z`}>
+          <button
+            type="button"
+            data-testid="redo-button"
+            disabled={!redoLabel}
+            onClick={() => {
+              const label = useCanvasStore.getState().redo();
+              useUIStore.getState().toast(label ? `Redid: ${label}` : 'Nothing to redo');
+            }}
+            className="btn-icon"
+            aria-label={redoLabel ? `Redo ${redoLabel}` : 'Redo'}
+          >
+            <Redo2 className="w-4 h-4" aria-hidden />
+          </button>
+        </Tooltip>
         <div className="w-px h-6 bg-canvas-border mx-1" aria-hidden />
-        <ExportMenu />
-        <ImportButton />
-        <button
-          type="button"
+        <ExportMenu mod={mod} />
+        <ImportButton mod={mod} />
+        <IconButton
+          label="Settings (AI provider and model keys)"
+          shortcut=","
           onClick={() => useSettingsStore.getState().toggleSettings()}
-          className="btn-icon"
-          title="Settings (AI provider and model keys)"
-          aria-label="Settings"
         >
           <Settings className="w-4 h-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}
-          className="btn-icon"
-          title="Reset view" aria-label="Reset view"
-        >
+        </IconButton>
+        <IconButton label="Reset view" onClick={() => setViewport({ x: 0, y: 0, zoom: 1 })}>
           <RotateCcw className="w-4 h-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
+          label="Keyboard & navigation help"
+          shortcut="?"
           onClick={() => useUIStore.getState().setHelpOpen(true)}
-          className="btn-icon"
-          title="Keyboard & navigation help (?)"
-          aria-label="Keyboard help"
           data-testid="help-button"
         >
           <Keyboard className="w-4 h-4" aria-hidden />
-        </button>
+        </IconButton>
       </div>
 
       {activeTool === 'connect' && (

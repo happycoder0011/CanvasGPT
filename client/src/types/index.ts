@@ -61,7 +61,17 @@ export type NoteKind =
   | 'reflection'
   | 'takeaway'
   | 'summary'
-  | 'answer';
+  | 'answer'
+  /** Research template */
+  | 'topic'
+  | 'source'
+  | 'finding'
+  | 'method'
+  | 'scope'
+  | 'future'
+  /** Notes template neutral section / root aliases (stored as their own kinds) */
+  | 'section'
+  | 'note';
 
 /** `contains` is the structural parent edge (book → chapter → note). The rest are semantic. */
 export type Relation =
@@ -87,6 +97,15 @@ export interface BookState {
   author?: string;
   /** Epoch ms of the last summary refresh. */
   lastSynthesisAt?: number;
+  /**
+   * Canvas vertical. Missing on older saves → treat as 'book'.
+   * Structural fields (rootId / currentChapterId) still mean root + current section.
+   */
+  templateId?: 'book' | 'research' | 'notes';
+  /** Optional display title for the canvas (independent of workspace node name). */
+  canvasTitle?: string;
+  /** User-renamed hierarchy / kind labels for this canvas. */
+  labels?: Partial<Record<NoteKind | 'root' | 'section' | 'canvasTitle', string>>;
 }
 
 // ============================================

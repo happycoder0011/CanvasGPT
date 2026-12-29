@@ -4,6 +4,7 @@ import { DICTATION_LANGS, pickVoiceModel, type VoiceQuality } from '@/lib/speech
 import { Key, Eye, EyeOff, Check, Zap, Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AgentProviderSettings } from './AgentProviderSettings';
+import { TemplateSettings } from '@/components/templates/TemplateSettings';
 import { CloseButton } from '@/components/ui/CloseButton';
 import { useDialogEscape } from '@/hooks/useDialogEscape';
 
@@ -89,7 +90,8 @@ export function ApiKeyModal() {
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Map agent first: it is the main AI feature and the one the input bar is gated on. */}
+          <TemplateSettings />
+          {/* Map agent: the main AI feature and the one the input bar is gated on. */}
           <AgentProviderSettings />
 
           <section data-testid="inline-ai-settings" aria-labelledby="inline-ai-title" className="space-y-3 pt-3 border-t border-canvas-border/30">

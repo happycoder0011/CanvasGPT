@@ -20,6 +20,10 @@ export interface UpgradePromptProps {
   /** When Dodo is configured, which plans are available. */
   billingConfigured?: boolean;
   plans?: BillingPlans | null;
+  earlyAccessRemaining?: number | null;
+  earlyAccessDays?: number | null;
+  onClaimEarlyAccess?: () => void;
+  claimingEarly?: boolean;
   onClose: () => void;
   /** When true, show as a fixed dialog overlay. Landing page embeds without overlay. */
   dialog?: boolean;
@@ -31,6 +35,10 @@ export function UpgradePrompt({
   upgradeContactEmail,
   billingConfigured = false,
   plans = null,
+  earlyAccessRemaining = null,
+  earlyAccessDays = null,
+  onClaimEarlyAccess,
+  claimingEarly = false,
   onClose,
   dialog = true,
 }: UpgradePromptProps) {
@@ -121,6 +129,19 @@ export function UpgradePrompt({
       )}
 
       <div className="mt-4 flex flex-col gap-2">
+        {onClaimEarlyAccess && typeof earlyAccessRemaining === 'number' && earlyAccessRemaining > 0 ? (
+          <button
+            type="button"
+            data-testid="upgrade-claim-early-access"
+            disabled={!!busy || claimingEarly || (!accountEmail && dialog)}
+            onClick={onClaimEarlyAccess}
+            className="btn btn-primary w-full"
+          >
+            {claimingEarly
+              ? 'Claiming…'
+              : `Claim free early access (${earlyAccessRemaining} left${earlyAccessDays ? ` · ${earlyAccessDays} days` : ''})`}
+          </button>
+        ) : null}
         {showMonthly ? (
           <button
             type="button"

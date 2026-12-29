@@ -71,6 +71,9 @@ const bookSchema = z.object({
   title: z.string().optional(),
   author: z.string().optional(),
   lastSynthesisAt: z.number().optional(),
+  templateId: z.enum(['book', 'research', 'notes']).optional(),
+  canvasTitle: z.string().optional(),
+  labels: z.record(z.string()).optional(),
 });
 
 export const canvasPayloadSchema = z.object({
@@ -93,7 +96,12 @@ const canvasFileV1Schema = z.object({
   agent: agentSchema,
 });
 
-export const EMPTY_BOOK_STATE: BookState = { rootId: null, currentChapterId: null, notesSinceSynthesis: 0 };
+export const EMPTY_BOOK_STATE: BookState = {
+  rootId: null,
+  currentChapterId: null,
+  notesSinceSynthesis: 0,
+  templateId: 'book',
+};
 
 /** Semantic checks zod can't express. Returns an error string or null; may repair benign issues in place. */
 export function checkCanvasIntegrity(c: CanvasPayload, agent?: AgentPayload): string | null {

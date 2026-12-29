@@ -1,5 +1,7 @@
 import type { ChatMessage, LLMClient, LLMResponse, ToolCall } from './types';
 import { useCanvasStore } from '@/stores/canvas.store';
+import { getTemplate, resolveTemplateId } from '@/lib/templates';
+import { parseChapterMarker } from '@/lib/notes/heuristics';
 import { localBookSummary, localChapterSummary } from './synthesis';
 import { distillInput, formatNoteContent } from './distill';
 
@@ -16,9 +18,10 @@ export class LLMError extends Error {
 
 interface Hints {
   guess?: string;
+  templateId?: string;
   currentChapter?: { id: string; title: string } | null;
   matches?: { id: string; kind?: string; title: string; score: number }[];
-  likelyDuplicate?: { id: string; title: string; score: number } | null;
+  likelyDuplicate?: { id: string; kind?: string; title: string; score: number } | null;
 }
 
 export function extractTag(text: string, tag: string): string | null {
@@ -42,9 +45,13 @@ export function createOfflineLLM(store = useCanvasStore): LLMClient {
     if (mode === 'synthesis') {
       if (last.role === 'tool') return { content: 'done' };
       const s = store.getState();
+      const tmpl = getTemplate(s.book.templateId);
+      const sectionKinds = new Set([tmpl.sectionKind, 'chapter', 'section', 'topic']);
       const calls: ToolCall[] = [];
       for (const b of Object.values(s.blocks)) {
-        if (b.meta.kind !== 'chapter') continue;
+        if (!sectionKinds.has(b.meta.kind as string)) continue;
+        // Skip the canvas root when it shares the section kind (research).
+        if (b.id === s.book.rootId) continue;
         const content = localChapterSummary(b.id, s.blocks, s.connections);
         if (content) calls.push(call('upsert_summary', { scope: 'chapter', chapterId: b.id, content }));
       }
@@ -91,27 +98,64 @@ export function createOfflineLLM(store = useCanvasStore): LLMClient {
       return { content: 'done' };
     }
 
-    const distilled = distillInput(note);
-    if (hints.likelyDuplicate && distilled.length <= 1) {
+    const templateId = resolveTemplateId((() => {
+      try {
+        const fromUser = messages.find((m) => m.role === 'user')?.content ?? '';
+        const m = /<template>(\w+)<\/template>/.exec(fromUser);
+        return m?.[1] ?? hints.templateId ?? store.getState().book.templateId ?? 'book';
+      } catch { return store.getState().book.templateId ?? 'book'; }
+    })());
+    const tmpl = getTemplate(templateId);
+
+    // Bare section markers ("Topic: Climate", "Section: Inbox") → create/switch section.
+    const sectionOnly = parseChapterMarker(note, templateId);
+    if (sectionOnly && !sectionOnly.rest.trim()) {
+      return {
+        content: null,
+        tool_calls: [call('create_block', {
+          kind: tmpl.sectionKind,
+          content: note,
+          title: sectionOnly.marker.label,
+        })],
+      };
+    }
+
+    const distilled = distillInput(note, { templateId });
+
+    // Append when the note restates one existing node (single idea, strong match).
+    const appendTarget = hints.likelyDuplicate
+      ?? hints.matches?.find((m) => m.score >= 0.55 && m.kind && m.kind !== tmpl.sectionKind && m.kind !== tmpl.rootKind);
+    if (appendTarget && distilled.length <= 1) {
       const d = distilled[0];
-      const args: Record<string, unknown> = { id: hints.likelyDuplicate.id, source: note };
-      if (d) {
-        args.append = formatNoteContent(d);
-        if (d.title) args.title = d.title;
-      } else {
-        args.append = note;
+      // Prefer updating an existing scope/future of the same kind rather than duplicating.
+      const sameKindAppend = !d?.kind || !appendTarget.kind || d.kind === appendTarget.kind
+        || (appendTarget.score >= 0.7);
+      if (sameKindAppend) {
+        const args: Record<string, unknown> = { id: appendTarget.id, source: note };
+        if (d) {
+          args.append = formatNoteContent(d);
+          if (d.title) args.title = d.title;
+          if (d.kind) args.kind = d.kind;
+        } else {
+          args.append = note;
+        }
+        return { content: null, tool_calls: [call('update_block', args)] };
       }
-      return { content: null, tool_calls: [call('update_block', args)] };
     }
 
     const calls: ToolCall[] = distilled.map((d) => {
+      const kind = d.kind ?? hints.guess ?? tmpl.defaultLeafKind;
+      // Structural section kinds from distillation (rare) go through create_block section path.
+      const content = d.bullets.length ? formatNoteContent(d) : (d.title || note);
       const args: Record<string, unknown> = {
-        kind: d.kind ?? hints.guess ?? 'idea',
-        content: formatNoteContent(d),
+        kind,
+        content: content || d.title || note,
         title: d.title,
         source: d.source || note,
       };
-      if (hints.currentChapter) args.parentId = hints.currentChapter.id;
+      if (hints.currentChapter && kind !== tmpl.sectionKind && kind !== tmpl.rootKind) {
+        args.parentId = hints.currentChapter.id;
+      }
       return call('create_block', args);
     });
     return calls.length ? { content: null, tool_calls: calls } : { content: 'empty note' };

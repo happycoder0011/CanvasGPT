@@ -42,7 +42,7 @@ export const HELP_SECTIONS: { title: string; testId: string; rows: Row[] }[] = [
     rows: [
       { keys: `Shift-click  ·  ${MOD}-click`, does: 'Add / remove a note from the selection' },
       { keys: 'Shift + drag on empty canvas', does: 'Draw a selection rectangle (Shift adds to the selection)' },
-      { keys: 'Toolbar ▭ Marquee', does: 'Plain drag on empty canvas selects instead of panning' },
+      { keys: 'M  ·  Toolbar ▭ Marquee', does: 'Toggle marquee mode — plain drag on empty canvas selects instead of panning' },
       { keys: 'Drag any selected note', does: 'Move the whole group (one undo step)' },
       { keys: `${MOD} A  ·  Esc`, does: 'Select all · clear the selection' },
       { keys: 'Delete', does: 'Remove the selection' },
@@ -54,9 +54,12 @@ export const HELP_SECTIONS: { title: string; testId: string; rows: Row[] }[] = [
     title: 'Tools',
     testId: 'help-tools',
     rows: [
-      { keys: 'V · T · C · N · D · P · L', does: 'Select · Text · Code · Note · Diagram · Draw · Link' },
+      { keys: 'V · Space · T · C · N · D · B · P · L', does: 'Select · Pan · Text · Code · Note · Diagram · Table · Draw · Connect' },
+      { keys: 'Shift A', does: 'Auto-layout connected blocks' },
       { keys: `${MOD} K`, does: 'Quick switcher / AI on the selection' },
       { keys: `${MOD} S`, does: 'Export this canvas' },
+      { keys: `${MOD} Shift I`, does: 'Import .canvasgpt.json' },
+      { keys: ',', does: 'Settings (AI provider and keys)' },
       { keys: '?', does: 'This help' },
     ],
   },

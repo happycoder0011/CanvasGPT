@@ -2,7 +2,9 @@ import { useCanvasStore } from '@/stores/canvas.store';
 import { classifyNote, parseChapterMarker } from '@/lib/notes/heuristics';
 import { findDuplicate, lexicalMatches } from '@/lib/notes/merge';
 import { KIND_META, isNoteKind } from '@/lib/notes/kinds';
-import { SYSTEM_PROMPT, SYNTHESIS_PROMPT } from './prompt';
+import { buildSystemPrompt, buildSynthesisPrompt } from '@/lib/templates/prompts';
+import { getTemplate, withDefaultTemplate } from '@/lib/templates';
+import { SYSTEM_PROMPT as LEGACY_BOOK_PROMPT } from './prompt';
 import { runAgent, type AgentStepEvent } from './loop';
 import { createOfflineLLM, LLMError } from './llm';
 import { isProviderAuthError } from './provider';
@@ -58,14 +60,14 @@ export function looksLikeTitle(s: string): boolean {
  * "?" (a question for the agent, answered on the canvas), or an imperative verb
  * from COMMAND_VERBS. A plain "Why does X…?" stays a question *note*.
  */
-export function detectMode(raw: string): { mode: InputMode; text: string } {
+export function detectMode(raw: string, templateId?: string | null): { mode: InputMode; text: string } {
   const text = raw.trim();
   if (!text) return { mode: 'empty', text };
   if (/^[/@]/.test(text)) return { mode: 'command', text: text.replace(/^[/@](agent\b)?\s*/i, '') };
-  if (/^\?\s*\S/.test(text)) return { mode: 'command', text: `Answer this question about the book: ${text.slice(1).trim()}` };
+  if (/^\?\s*\S/.test(text)) return { mode: 'command', text: `Answer this question about the canvas: ${text.slice(1).trim()}` };
   if (BOOK_RE.test(text)) return { mode: 'book', text };
-  const marker = parseChapterMarker(text);
-  // "Chapter 1" or "Chapter 1: The Boy Who Lived" (a short title, not a sentence) is a chapter marker.
+  const marker = parseChapterMarker(text, templateId);
+  // "Chapter 1" / "Topic: Foo" (a short title, not a sentence) is a section marker.
   if (marker && (!marker.rest || looksLikeTitle(marker.rest))) return { mode: 'chapter', text };
   if (COMMAND_VERBS.test(text)) return { mode: 'command', text };
   return { mode: 'note', text };
@@ -73,29 +75,47 @@ export function detectMode(raw: string): { mode: InputMode; text: string } {
 
 function hintsFor(text: string, store: Store) {
   const s = store.getState();
-  const cls = classifyNote(text);
+  const templateId = s.book.templateId;
+  const tmpl = getTemplate(templateId);
+  const cls = classifyNote(text, { templateId });
   const cur = s.book.currentChapterId ? s.blocks[s.book.currentChapterId] : undefined;
   const matches = lexicalMatches(cls.body || text, s.blocks, 5).map((m) => ({
     id: shortId(m.id), kind: m.kind, title: m.title, score: m.score,
     chapter: m.chapterId ? shortId(m.chapterId) : undefined,
   }));
-  const dup = cls.kind === 'chapter' ? null : findDuplicate(cls.body || text, cls.kind, s.blocks);
+  const structural = new Set<string>([tmpl.rootKind, tmpl.sectionKind, 'chapter', 'section', 'book', 'summary']);
+  const dup = structural.has(cls.kind) ? null : findDuplicate(cls.body || text, cls.kind, s.blocks);
+  // Strong lexical match on same-ish kind → prefer append even when findDuplicate is shy.
+  const appendCandidate = !dup
+    ? matches.find((m) => m.score >= 0.55 && m.kind && !structural.has(m.kind) && m.id !== (cur ? shortId(cur.id) : ''))
+    : null;
   return {
     guess: cls.kind,
     confidence: cls.confidence,
+    templateId: tmpl.id,
     currentChapter: cur ? { id: shortId(cur.id), title: nodeTitle(cur) } : null,
     matches,
-    likelyDuplicate: dup ? { id: shortId(dup.id), title: dup.title, score: dup.score } : null,
+    likelyDuplicate: dup
+      ? { id: shortId(dup.id), kind: dup.kind, title: dup.title, score: dup.score }
+      : appendCandidate
+        ? { id: appendCandidate.id, kind: appendCandidate.kind, title: appendCandidate.title, score: appendCandidate.score }
+        : null,
     book: s.book.title ? { title: s.book.title, author: s.book.author } : undefined,
   };
 }
 
 export function buildUserMessage(mode: 'note' | 'command' | 'synthesis', text: string, store: Store): string {
   const s = store.getState();
+  const book = withDefaultTemplate(s.book);
   const canvas = JSON.stringify(serializeCanvas(s));
-  if (mode === 'synthesis') return `mode=synthesis\n${SYNTHESIS_PROMPT}\n<canvas>${canvas}</canvas>`;
+  if (mode === 'synthesis') return `mode=synthesis\n${buildSynthesisPrompt(book)}\n<canvas>${canvas}</canvas>`;
   const hints = mode === 'note' ? `\n<hints>${JSON.stringify(hintsFor(text, store))}</hints>` : '';
-  return `mode=${mode}\n<note>${text}</note>${hints}\n<canvas>${canvas}</canvas>`;
+  const template = `\n<template>${book.templateId}</template>`;
+  return `mode=${mode}\n<note>${text}</note>${hints}${template}\n<canvas>${canvas}</canvas>`;
+}
+
+function systemFor(store: Store): string {
+  return buildSystemPrompt(withDefaultTemplate(store.getState().book)) || LEGACY_BOOK_PROMPT;
 }
 
 function mergeEffects(into: ToolEffects, from: ToolEffects) {
@@ -123,31 +143,39 @@ async function runWithFallback(deps: ProcessDeps, system: string, user: string, 
 /** Process one line from the input bar: note, chapter marker, book title or command. */
 export async function processInput(raw: string, deps: ProcessDeps): Promise<ProcessResult> {
   const store = deps.store ?? useCanvasStore;
-  const { mode, text } = detectMode(raw);
+  const { mode, text } = detectMode(raw, store.getState().book.templateId);
   const effects = emptyEffects();
   if (mode === 'empty') return { mode, effects, status: '' };
 
   const ctx = { store, effects, screen: deps.screen, rawInput: text };
   store.getState().pushSnapshot(`Input: ${text.slice(0, 40)}`);
 
+  const tmpl = getTemplate(store.getState().book.templateId);
+  const system = systemFor(store);
+
   // Cheap, deterministic paths: no LLM round trip needed.
   if (mode === 'book') {
     const m = BOOK_RE.exec(text)!;
     const title = m[1]!.trim();
     const author = m[2]?.trim();
-    const r = executeTool('create_block', { kind: 'book', content: author ? `${title}\n\nby ${author}` : title, title }, ctx);
-    store.getState().setBook({ title, author });
-    return { mode, effects, status: r.ok ? effects.log[0] ?? `Book "${title}"` : r.error };
+    // kind=book always means "canvas root" structurally; tools map it to the template rootKind.
+    const r = executeTool('create_block', {
+      kind: 'book',
+      content: author ? `${title}\n\nby ${author}` : title,
+      title,
+    }, ctx);
+    store.getState().setBook({ title, author, canvasTitle: title });
+    return { mode, effects, status: r.ok ? effects.log[0] ?? `${tmpl.labels.root} "${title}"` : r.error };
   }
   if (mode === 'chapter') {
-    const r = executeTool('create_block', { kind: 'chapter', content: text }, ctx);
+    const r = executeTool('create_block', { kind: tmpl.sectionKind, content: text }, ctx);
     return { mode, effects, status: r.ok ? effects.log[effects.log.length - 1]! : r.error };
   }
 
   let body = text;
   if (mode === 'note') {
-    // "Ch 4: Habits stack" → move the cursor first, then place the rest as a note.
-    const marker = parseChapterMarker(text);
+    // "Ch 4: Habits stack" / "Topic: …" → move the cursor first, then place the rest as a note.
+    const marker = parseChapterMarker(text, store.getState().book.templateId);
     if (marker?.rest) {
       executeTool('set_current_chapter', { chapter: text.slice(0, text.length - marker.rest.length).replace(/[:\-–—\s]+$/, '') }, ctx);
       body = marker.rest;
@@ -155,19 +183,20 @@ export async function processInput(raw: string, deps: ProcessDeps): Promise<Proc
   }
 
   ctx.rawInput = body;
-  const { run, usedFallback, error } = await runWithFallback(deps, SYSTEM_PROMPT, buildUserMessage(mode, body, store), store, body);
+  const { run, usedFallback, error } = await runWithFallback(deps, system, buildUserMessage(mode, body, store), store, body);
   mergeEffects(effects, run.effects);
 
   let synthesized = false;
   if (mode === 'note') {
+    const structural = new Set<string>([tmpl.rootKind, tmpl.sectionKind, 'summary', 'book', 'chapter', 'section', 'topic']);
     const placed = run.effects.created.filter((id) => {
       const k = store.getState().blocks[id]?.meta.kind;
-      return isNoteKind(k) && k !== 'book' && k !== 'chapter' && k !== 'summary';
+      return isNoteKind(k) && !structural.has(k!);
     }).length;
     const n = store.getState().book.notesSinceSynthesis + placed;
     const every = deps.synthesisEvery ?? SYNTHESIS_EVERY;
     if (placed && n >= every) {
-      const syn = await runWithFallback(deps, SYSTEM_PROMPT, buildUserMessage('synthesis', '', store), store);
+      const syn = await runWithFallback(deps, system, buildUserMessage('synthesis', '', store), store);
       mergeEffects(effects, syn.run.effects);
       store.getState().setBook({ notesSinceSynthesis: 0, lastSynthesisAt: Date.now() });
       synthesized = true;
@@ -176,10 +205,13 @@ export async function processInput(raw: string, deps: ProcessDeps): Promise<Proc
     }
   }
 
-  // Keep the map tidy: a new chapter or a reorganising command re-lays out the book tree.
+  // Keep the map tidy: a new section or synthesis re-lays out the tree.
   const s = store.getState();
-  const newChapter = effects.created.some((id) => s.blocks[id]?.meta.kind === 'chapter');
-  if (s.book.rootId && (newChapter || synthesized) && !effects.laidOut) {
+  const newSection = effects.created.some((id) => {
+    const k = s.blocks[id]?.meta.kind;
+    return k === tmpl.sectionKind || k === 'chapter' || k === 'section' || k === 'topic';
+  });
+  if (s.book.rootId && (newSection || synthesized) && !effects.laidOut) {
     s.autoLayout(s.book.rootId);
     effects.laidOut = true;
   }

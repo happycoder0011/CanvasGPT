@@ -44,6 +44,8 @@ interface CanvasState {
   addChildBlock: (sourceId: string, side: HandleSide, choice: BlockType | NoteKind, content?: string) => string | null;
   autoLayout: (rootId?: string, direction?: LayoutDirection, opts?: { undoable?: boolean }) => number;
   setBook: (patch: Partial<BookState>) => void;
+  /** Change canvas template without wiping blocks; labels reset to template defaults unless keepLabels. */
+  setTemplate: (templateId: BookState['templateId'], opts?: { keepLabels?: boolean }) => void;
   updateConnection: (id: string, patch: Partial<Pick<Connection, 'relation' | 'label'>>) => void;
   pushSnapshot: (label: string) => void;
   undo: () => string | null;
@@ -101,7 +103,12 @@ export interface CanvasSnapshot {
 
 const UNDO_LIMIT = 30;
 
-export const EMPTY_BOOK: BookState = { rootId: null, currentChapterId: null, notesSinceSynthesis: 0 };
+export const EMPTY_BOOK: BookState = {
+  rootId: null,
+  currentChapterId: null,
+  notesSinceSynthesis: 0,
+  templateId: 'book',
+};
 
 const emptyState = {
   viewport: { x: 0, y: 0, zoom: 1 } as CanvasViewport,
@@ -242,6 +249,13 @@ export const useCanvasStore = create<CanvasState>()(
     setBook: (patch) =>
       set((state) => {
         Object.assign(state.book, patch);
+      }),
+
+    setTemplate: (templateId, opts) =>
+      set((state) => {
+        const next = templateId || 'book';
+        state.book.templateId = next;
+        if (!opts?.keepLabels) state.book.labels = undefined;
       }),
 
     updateConnection: (id, patch) =>

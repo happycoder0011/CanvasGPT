@@ -219,3 +219,55 @@ export async function openBillingPortal(): Promise<
   }
   return { ok: true, link: data.link };
 }
+
+export async function claimEarlyAccess(): Promise<
+  | { ok: true; code: string; status: CloudStatus }
+  | { ok: false; status: number; error: string; code?: string }
+> {
+  const res = await fetch('/api/early-access/claim', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Origin: location.origin },
+    body: '{}',
+  });
+  const data = await res.json().catch(() => ({})) as Partial<CloudStatus> & { error?: string; code?: string };
+  if (!res.ok) {
+    return { ok: false, status: res.status, error: data.error || 'Could not claim early access', code: data.code };
+  }
+  return {
+    ok: true,
+    code: data.code || 'claimed',
+    status: {
+      configured: !!data.configured,
+      oauthConfigured: !!data.oauthConfigured,
+      dbConfigured: !!data.dbConfigured,
+      paymentLinkUrl: data.paymentLinkUrl ?? null,
+      upgradeContactEmail: data.upgradeContactEmail ?? null,
+      billingConfigured: !!data.billingConfigured,
+      plans: data.plans ?? emptyPlans(),
+      portalAvailable: !!data.portalAvailable,
+      earlyAccessRemaining: data.earlyAccessRemaining ?? null,
+      earlyAccessLimit: data.earlyAccessLimit ?? null,
+      earlyAccessDays: data.earlyAccessDays ?? null,
+      turnstileSiteKey: data.turnstileSiteKey ?? null,
+      turnstileRequired: !!data.turnstileRequired,
+      cfWebAnalyticsToken: data.cfWebAnalyticsToken ?? null,
+      user: data.user ?? null,
+    },
+  };
+}
+
+export async function submitFeedback(message: string): Promise<
+  | { ok: true }
+  | { ok: false; error: string }
+> {
+  const res = await fetch('/api/feedback', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Origin: location.origin },
+    body: JSON.stringify({ message }),
+  });
+  const data = await res.json().catch(() => ({})) as { error?: string };
+  if (!res.ok) return { ok: false, error: data.error || 'Could not send feedback' };
+  return { ok: true };
+}

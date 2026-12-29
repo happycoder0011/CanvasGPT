@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { isEditingText, shouldDeleteSelection } from './useKeyboard';
+import {
+  isEditingText,
+  shouldDeleteSelection,
+  TOOL_SHORTCUTS,
+  isMarqueeToggleKey,
+  isAutoLayoutKey,
+  isSettingsKey,
+  isImportKey,
+} from './useKeyboard';
 
 function key(name: string, target?: { closest?: (sel: string) => unknown; tagName?: string; isContentEditable?: boolean }) {
   return { key: name, target: target ?? { tagName: 'BODY', closest: () => null } } as unknown as KeyboardEvent;
+}
+
+function kb(
+  keyName: string,
+  opts: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean } = {},
+) {
+  return { key: keyName, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...opts } as KeyboardEvent;
 }
 
 describe('isEditingText', () => {
@@ -36,7 +51,6 @@ describe('shouldDeleteSelection', () => {
     const body = { tagName: 'BODY', isContentEditable: false, closest: () => null };
     expect(shouldDeleteSelection(key('a', body), body as unknown as Element)).toBe(false);
   });
-});
 
   it('does not delete when a block is showing its editor even if focus was stolen', () => {
     const body = { tagName: 'BODY', isContentEditable: false, closest: () => null };
@@ -53,3 +67,26 @@ describe('shouldDeleteSelection', () => {
       else delete (globalThis as unknown as { document?: unknown }).document;
     }
   });
+});
+
+describe('toolbar shortcut keys', () => {
+  it('maps B to the table tool', () => {
+    expect(TOOL_SHORTCUTS.b).toBe('table');
+  });
+
+  it('detects marquee, auto-layout, settings, and import shortcuts', () => {
+    expect(isMarqueeToggleKey(kb('m'))).toBe(true);
+    expect(isMarqueeToggleKey(kb('M'))).toBe(true);
+    expect(isMarqueeToggleKey(kb('m', { shiftKey: true }))).toBe(false);
+
+    expect(isAutoLayoutKey(kb('a', { shiftKey: true }))).toBe(true);
+    expect(isAutoLayoutKey(kb('a'))).toBe(false);
+
+    expect(isSettingsKey(kb(','))).toBe(true);
+    expect(isSettingsKey(kb(',', { shiftKey: true }))).toBe(false);
+
+    expect(isImportKey(kb('i', { metaKey: true, shiftKey: true }))).toBe(true);
+    expect(isImportKey(kb('i', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(isImportKey(kb('i', { metaKey: true }))).toBe(false);
+  });
+});

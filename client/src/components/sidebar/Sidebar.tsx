@@ -10,6 +10,10 @@ import { beginImport, exportWorkspace } from '@/lib/io/importExport';
 import { cn } from '@/lib/utils';
 import { NodeBadge } from './NodeBadge';
 import { useDialogEscape } from '@/hooks/useDialogEscape';
+import { TemplatePicker } from '@/components/templates/TemplatePicker';
+import { getTemplate, type TemplateId } from '@/lib/templates';
+import { EMPTY_BOOK } from '@/stores/canvas.store';
+import { CloseButton } from '@/components/ui/CloseButton';
 
 const DND_TYPE = 'application/x-canvasgpt-node';
 
@@ -49,12 +53,34 @@ function SidebarPanel({ close }: { close: () => void }) {
   const [confirm, setConfirm] = useState<WsNode | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dropRoot, setDropRoot] = useState(false);
+  const [createParent, setCreateParent] = useState<string | null | false>(false);
+  const [createTemplate, setCreateTemplate] = useState<TemplateId>('book');
+  const [createTitle, setCreateTitle] = useState('');
   const importRef = useRef<HTMLInputElement>(null);
   const toast = useUIStore.getState().toast;
 
-  const newCanvas = async (parentId: string | null = null) => {
-    const id = await ws().createCanvas(parentId);
-    setRenamingId(id);
+  const newCanvas = (parentId: string | null = null) => {
+    setCreateTemplate('book');
+    setCreateTitle('');
+    setCreateParent(parentId);
+  };
+
+  const confirmCreate = async () => {
+    if (createParent === false) return;
+    try {
+      const tmpl = getTemplate(createTemplate);
+      const name = createTitle.trim() || tmpl.name;
+      const id = await ws().createCanvas(createParent, name, {
+        data: {
+          book: { ...EMPTY_BOOK, templateId: createTemplate, canvasTitle: name },
+        },
+      });
+      setCreateParent(false);
+      setRenamingId(id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Could not create canvas';
+      toast(msg, 'info');
+    }
   };
   const newFolder = async (parentId: string | null = null) => {
     const id = await ws().createFolder(parentId);
@@ -134,6 +160,47 @@ function SidebarPanel({ close }: { close: () => void }) {
       </div>
 
       {confirm && <ConfirmDelete node={confirm} close={() => setConfirm(null)} />}
+      {createParent !== false && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"
+          data-testid="create-canvas-dialog"
+          onClick={() => setCreateParent(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="New canvas"
+            className="w-[min(420px,100%)] rounded-2xl border border-canvas-border bg-canvas-surface p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-canvas-text">New canvas</h2>
+                <p className="mt-1 text-xs text-canvas-muted">Pick a template. You can rename labels later in Settings.</p>
+              </div>
+              <CloseButton onClick={() => setCreateParent(false)} label="Cancel new canvas" />
+            </div>
+            <TemplatePicker value={createTemplate} onChange={setCreateTemplate} compact />
+            <div>
+              <label className="text-xs text-canvas-muted" htmlFor="new-canvas-title">Title</label>
+              <input
+                id="new-canvas-title"
+                data-testid="new-canvas-title"
+                className="mt-1 w-full rounded-md border border-canvas-border bg-canvas-bg px-2 py-1.5 text-sm"
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                placeholder={getTemplate(createTemplate).name}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn btn-quiet text-xs" onClick={() => setCreateParent(false)}>Cancel</button>
+              <button type="button" data-testid="confirm-create-canvas" className="btn btn-primary text-xs" onClick={() => void confirmCreate()}>
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

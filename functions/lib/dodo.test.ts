@@ -97,3 +97,34 @@ describe('subscriptionActionForEvent', () => {
     expect(subscriptionActionForEvent('checkout_session.created')).toBe('ignore');
   });
 });
+
+describe('applyDodoWebhookEvent', () => {
+  it('grants is_pro from metadata.user_id', async () => {
+    const binds: unknown[][] = [];
+    const db = {
+      prepare() {
+        return {
+          bind(...values: unknown[]) {
+            binds.push(values);
+            return {
+              first: async () => null,
+              run: async () => ({}),
+            };
+          },
+        };
+      },
+    };
+    const { applyDodoWebhookEvent } = await import('./dodo');
+    const action = await applyDodoWebhookEvent(db, {
+      type: 'subscription.active',
+      data: {
+        status: 'active',
+        customer_id: 'cus_1',
+        subscription_id: 'sub_1',
+        metadata: { user_id: 'u1' },
+      },
+    }, '2026-01-01T00:00:00.000Z');
+    expect(action).toBe('grant');
+    expect(binds.at(-1)).toEqual([1, 'cus_1', 'sub_1', 'active', '2026-01-01T00:00:00.000Z', 'u1']);
+  });
+});
