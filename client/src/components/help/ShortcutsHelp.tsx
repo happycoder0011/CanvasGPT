@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import React, { useCallback } from 'react';
 import { useUIStore } from '@/stores/ui.store';
+import { CloseButton } from '@/components/ui/CloseButton';
+import { useDialogEscape } from '@/hooks/useDialogEscape';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl';
@@ -64,29 +65,22 @@ export const HELP_SECTIONS: { title: string; testId: string; rows: Row[] }[] = [
 export function ShortcutsHelp() {
   const open = useUIStore((s) => s.helpOpen);
   const setOpen = useUIStore((s) => s.setHelpOpen);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, setOpen]);
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  useDialogEscape(open, close);
 
   if (!open) return null;
   return (
     <div
       data-testid="help-dialog"
       data-camera-ui="true"
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50"
-      onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) setOpen(false); }}
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+      onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) close(); }}
       onWheel={(e) => e.stopPropagation()}
     >
-      <div role="dialog" aria-label="Keyboard and navigation help" className="w-[min(640px,92vw)] max-h-[85vh] overflow-auto rounded-2xl bg-canvas-surface border border-canvas-border shadow-chat p-5">
-        <div className="flex items-center justify-between mb-3">
+      <div role="dialog" aria-modal="true" aria-label="Keyboard and navigation help" className="w-[min(640px,92vw)] max-h-[85vh] overflow-auto rounded-2xl bg-canvas-surface border border-canvas-border shadow-chat p-5">
+        <div className="flex items-center justify-between gap-3 mb-3">
           <h2 className="text-sm font-semibold text-canvas-text">Keyboard &amp; navigation</h2>
-          <button type="button" aria-label="Close help" onClick={() => setOpen(false)} className="p-1 rounded-md text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/40">
-            <X className="w-4 h-4" />
-          </button>
+          <CloseButton onClick={close} label="Close help" />
         </div>
         {HELP_SECTIONS.map((sec) => (
           <section key={sec.title} data-testid={sec.testId} className="mb-4 last:mb-0">

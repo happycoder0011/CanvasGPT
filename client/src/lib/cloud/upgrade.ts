@@ -1,6 +1,7 @@
 /** Payment-request helpers for Cloud Sync (no payment processor yet). */
 
-export const DEFAULT_UPGRADE_CONTACT_EMAIL = 'sheetalsinghssr@gmail.com';
+/** Same public inbox as sidebar / README feedback — never the owner allowlist address. */
+export const DEFAULT_UPGRADE_CONTACT_EMAIL = 'sheetalsinghnew@gmail.com';
 
 export function upgradeContactEmail(raw?: string | null): string {
   const trimmed = (raw ?? '').trim().toLowerCase();

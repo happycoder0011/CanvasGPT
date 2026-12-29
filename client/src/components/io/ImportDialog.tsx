@@ -1,15 +1,19 @@
-import React from 'react';
-import { FileUp, X } from 'lucide-react';
+import React, { useCallback } from 'react';
+import { FileUp } from 'lucide-react';
 import { useUIStore, type PendingImport } from '@/stores/ui.store';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useWorkspaceStore } from '@/stores/workspace.store';
 import { applyMerge, applyReplace, importAsNewCanvas, importWorkspace } from '@/lib/io/importExport';
+import { CloseButton } from '@/components/ui/CloseButton';
+import { useDialogEscape } from '@/hooks/useDialogEscape';
 
 function Option({ title, desc, onClick, autoFocus }: { title: string; desc: string; onClick: () => void; autoFocus?: boolean }) {
   return (
-    <button autoFocus={autoFocus} onClick={onClick} className="text-left p-3 rounded-xl border border-canvas-border hover:border-canvas-accent/60 bg-canvas-bg/40">
-      <div className="text-xs font-medium text-canvas-text">{title}</div>
-      <div className="text-xs text-canvas-muted mt-0.5">{desc}</div>
+    <button type="button" autoFocus={autoFocus} onClick={onClick} className="btn btn-secondary w-full text-left p-3 rounded-xl justify-start items-start h-auto">
+      <span className="block">
+        <span className="block text-xs font-medium text-canvas-text">{title}</span>
+        <span className="block text-xs text-canvas-muted mt-0.5 font-normal">{desc}</span>
+      </span>
     </button>
   );
 }
@@ -17,18 +21,19 @@ function Option({ title, desc, onClick, autoFocus }: { title: string; desc: stri
 export function ImportDialog() {
   const pending = useUIStore((s) => s.pendingImport);
   const hasContent = useCanvasStore((s) => Object.keys(s.blocks).length > 0);
-  const close = () => useUIStore.getState().setPendingImport(null);
+  const close = useCallback(() => useUIStore.getState().setPendingImport(null), []);
+  useDialogEscape(!!pending, close);
   if (!pending) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50" onClick={close}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4" onClick={close}>
       <div
         role="dialog"
+        aria-modal="true"
         aria-label="Import"
         data-testid="import-dialog"
-        className="w-[440px] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl p-5 space-y-4"
+        className="w-[min(440px,100%)] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl p-5 space-y-4"
         onClick={(ev) => ev.stopPropagation()}
-        onKeyDown={(ev) => { ev.stopPropagation(); if (ev.key === 'Escape') close(); }}
       >
         {pending.kind === 'canvas' ? <CanvasImport p={pending} hasContent={hasContent} close={close} /> : <WorkspaceImport p={pending} close={close} />}
       </div>
@@ -39,14 +44,14 @@ export function ImportDialog() {
 function Header({ title, sub, close }: { title: string; sub: string; close: () => void }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center"><FileUp className="w-4 h-4 text-canvas-accent" /></div>
-        <div>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center shrink-0"><FileUp className="w-4 h-4 text-canvas-accent" /></div>
+        <div className="min-w-0">
           <h2 className="text-sm font-semibold text-canvas-text">{title}</h2>
           <p className="text-xs text-canvas-muted">{sub}</p>
         </div>
       </div>
-      <button onClick={close} aria-label="Cancel import" className="p-1 rounded-lg text-canvas-muted hover:text-canvas-text"><X className="w-4 h-4" /></button>
+      <CloseButton onClick={close} label="Cancel import" />
     </div>
   );
 }

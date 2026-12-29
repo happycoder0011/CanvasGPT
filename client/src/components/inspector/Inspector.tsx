@@ -24,10 +24,11 @@ export function Inspector() {
         <p className="text-canvas-text text-xs font-medium">Connection</p>
         <p className="text-xs text-canvas-muted font-mono mt-1">{selectedConnectionId.slice(0, 8)}</p>
         <button
+          type="button"
           onClick={() => removeConnection(selectedConnectionId)}
-          className="mt-3 w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-500/10 transition-colors"
+          className="btn btn-danger-quiet mt-3 w-full justify-start text-xs"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <Trash2 className="w-3.5 h-3.5" aria-hidden />
           Delete link
         </button>
         <p className="mt-2 text-xs text-canvas-muted">Or press Delete / Backspace</p>
@@ -108,38 +109,43 @@ export function Inspector() {
       {/* Actions */}
       <div className="p-2 space-y-1">
         <button
+          type="button"
           onClick={handleAIChat}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-canvas-accent hover:bg-canvas-accent/10 transition-colors"
+          className="btn btn-quiet w-full justify-start text-xs text-canvas-accent hover:bg-canvas-accent/10"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5" aria-hidden />
           AI Edit (Cmd+K)
         </button>
         <button
+          type="button"
           onClick={() => duplicateBlock(blockId)}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          className="btn btn-quiet w-full justify-start text-xs"
         >
-          <Copy className="w-3.5 h-3.5" />
+          <Copy className="w-3.5 h-3.5" aria-hidden />
           Duplicate
         </button>
         <button
+          type="button"
           onClick={() => bringToFront(blockId)}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          className="btn btn-quiet w-full justify-start text-xs"
         >
-          <ArrowUpToLine className="w-3.5 h-3.5" />
+          <ArrowUpToLine className="w-3.5 h-3.5" aria-hidden />
           Bring to front
         </button>
         <button
+          type="button"
           onClick={() => sendToBack(blockId)}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30 transition-colors"
+          className="btn btn-quiet w-full justify-start text-xs"
         >
-          <ArrowDownToLine className="w-3.5 h-3.5" />
+          <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden />
           Send to back
         </button>
         <button
+          type="button"
           onClick={() => useCanvasStore.getState().deleteBlock(blockId)}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-500/10 transition-colors"
+          className="btn btn-danger-quiet w-full justify-start text-xs"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <Trash2 className="w-3.5 h-3.5" aria-hidden />
           Delete
         </button>
       </div>

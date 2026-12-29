@@ -170,16 +170,17 @@ export function CloudBar() {
 
   return (
     <>
-      <div className="absolute top-4 right-4 z-40 flex items-center gap-2 max-sm:right-3">
+      <div className="absolute top-4 right-4 z-40 flex items-center gap-2 max-sm:right-3 max-sm:top-3 max-sm:flex-wrap max-sm:justify-end">
         <button
           type="button"
           data-testid="cloud-sync"
           onClick={() => void sync()}
           disabled={syncing}
-          className="inline-flex items-center gap-1.5 rounded-md border border-canvas-border bg-canvas-surface px-2.5 py-1.5 text-xs text-canvas-muted hover:text-canvas-text disabled:opacity-60"
+          className="btn btn-secondary text-xs px-2.5 py-1.5 text-canvas-muted"
           title="Cloud Sync"
+          aria-label={syncing ? 'Syncing canvases' : 'Cloud Sync'}
         >
-          <Cloud className="h-3.5 w-3.5" />
+          <Cloud className="h-3.5 w-3.5" aria-hidden />
           {syncing ? 'Syncing…' : 'Cloud Sync'}
         </button>
         {status?.user ? (
@@ -187,18 +188,18 @@ export function CloudBar() {
             type="button"
             data-testid="cloud-logout"
             onClick={() => void logoutCloud().then(refresh)}
-            className="inline-flex items-center gap-1 rounded-md border border-canvas-border bg-canvas-surface px-2 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
+            className="btn btn-secondary text-xs px-2 py-1.5 text-canvas-muted"
             title={`Sign out (${status.user.email})`}
             aria-label={`Sign out (${status.user.email})`}
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-3.5 w-3.5" aria-hidden />
           </button>
         ) : (
           <button
             type="button"
             data-testid="google-signin"
             onClick={() => void signIn()}
-            className="rounded-md border border-canvas-border bg-canvas-surface px-2.5 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
+            className="btn btn-secondary text-xs px-2.5 py-1.5 text-canvas-muted"
           >
             Sign in
           </button>
@@ -207,7 +208,7 @@ export function CloudBar() {
           type="button"
           data-testid="open-landing"
           onClick={() => navigate('/')}
-          className="rounded-md px-2 py-1.5 text-xs text-canvas-muted hover:text-canvas-text"
+          className="btn btn-quiet text-xs px-2 py-1.5"
         >
           About
         </button>

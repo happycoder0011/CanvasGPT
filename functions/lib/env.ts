@@ -3,6 +3,7 @@ import { upgradeContactEmail } from '../../client/src/lib/cloud/upgrade';
 import {
   SESSION_COOKIE, parseCookies, verifySession, type SessionPayload,
 } from '../../client/src/lib/cloud/session';
+import { resolveProAllowlist } from './allowlist';
 import { turnstilePublic, type TurnstileEnv } from './turnstile';
 
 export interface D1Prepared {
@@ -23,7 +24,7 @@ export interface CloudEnv extends TurnstileEnv {
   SESSION_SECRET?: string;
   PRO_ALLOWLIST_EMAILS?: string;
   PAYMENT_LINK_URL?: string;
-  /** Inbox for “I want to pay” mailto + recorded upgrade requests. Defaults to the owner. */
+  /** Inbox for “I want to pay” mailto + recorded upgrade requests. Defaults to the public feedback address. */
   UPGRADE_CONTACT_EMAIL?: string;
 }
 
@@ -72,7 +73,11 @@ export async function loadUser(env: CloudEnv, uid: string): Promise<UserRow | nu
 }
 
 export function userIsPro(user: UserRow, env: CloudEnv): boolean {
-  return hasCloudSync({ email: user.email, isPro: user.is_pro, allowlist: env.PRO_ALLOWLIST_EMAILS });
+  return hasCloudSync({
+    email: user.email,
+    isPro: user.is_pro,
+    allowlist: resolveProAllowlist(env.PRO_ALLOWLIST_EMAILS),
+  });
 }
 
 /**
@@ -83,7 +88,7 @@ export function userIsPro(user: UserRow, env: CloudEnv): boolean {
  *   does NOT grant access once D1 says is_pro=0 and the email is not allowlisted.
  */
 export function sessionMayAccessCloudSync(session: SessionPayload, env: CloudEnv): boolean {
-  if (isAllowlisted(session.email, env.PRO_ALLOWLIST_EMAILS)) return true;
+  if (isAllowlisted(session.email, resolveProAllowlist(env.PRO_ALLOWLIST_EMAILS))) return true;
   return session.pro === true;
 }
 
@@ -139,7 +144,7 @@ export async function requirePro(request: Request, env: CloudEnv): Promise<
 
   // Fast path: currently allowlisted → load user (needed for writes) without
   // trusting a cached session.pro bit.
-  if (isAllowlisted(session.email, env.PRO_ALLOWLIST_EMAILS)) {
+  if (isAllowlisted(session.email, resolveProAllowlist(env.PRO_ALLOWLIST_EMAILS))) {
     const user = await loadUser(env, session.uid);
     if (!user) return { ok: false, response: json({ error: 'Sign in with Google to use Cloud Sync.', signedIn: false }, 401) };
     return { ok: true, user, session };

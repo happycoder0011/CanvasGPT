@@ -152,9 +152,9 @@ Local canvases work with no backend. Cloud Sync needs a free Cloudflare D1 datab
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
    - `SESSION_SECRET` (long random string)
-   - optional `PRO_ALLOWLIST_EMAILS` (defaults to `sheetalsinghssr@gmail.com` only)
+   - optional `PRO_ALLOWLIST_EMAILS` (server-only; defaults to `sheetalsinghssr@gmail.com` — never shipped in the client bundle)
    - optional `PAYMENT_LINK_URL` for the $10 checkout
-   - optional `UPGRADE_CONTACT_EMAIL` for “request to pay by email” (defaults to `sheetalsinghssr@gmail.com`)
+   - optional `UPGRADE_CONTACT_EMAIL` for “request to pay by email” (defaults to `sheetalsinghnew@gmail.com`, same as Feedback)
 
 Cloud Sync is capped at **100 canvases** and **25 MB** of stored JSON per account. Soft-deleted canvases clear their payload so they cannot grow storage without bound. Canvas ids are scoped per account (`PRIMARY KEY (user_id, id)`), so two Google accounts in the same browser can sync the same local id independently.
 

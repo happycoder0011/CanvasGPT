@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { FileText, Loader2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FileText, Loader2 } from 'lucide-react';
 import { useUIStore } from '@/stores/ui.store';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { exportPdf } from '@/lib/pdf/exportPdf';
 import { DEFAULT_PDF_OPTIONS, type PdfExportOptions } from '@/lib/pdf/render';
 import { cn } from '@/lib/utils';
+import { CloseButton } from '@/components/ui/CloseButton';
+import { useDialogEscape } from '@/hooks/useDialogEscape';
 
 export function PdfExportDialog() {
   const open = useUIStore((s) => s.pdfDialogOpen);
@@ -16,8 +18,12 @@ function Body() {
   const hasSelection = useCanvasStore((s) => s.selectedBlockIds.length > 0);
   const [o, setO] = useState<PdfExportOptions>({ ...DEFAULT_PDF_OPTIONS, scope: hasSelection ? 'selection' : 'canvas' });
   const [busy, setBusy] = useState(false);
-  const close = () => useUIStore.getState().setPdfDialogOpen(false);
-  const seg = (active: boolean) => cn('flex-1 px-3 py-1.5 rounded-lg text-xs border', active ? 'border-canvas-accent/60 bg-canvas-accent/10 text-canvas-text' : 'border-canvas-border text-canvas-muted hover:text-canvas-text');
+  const close = useCallback(() => useUIStore.getState().setPdfDialogOpen(false), []);
+  useDialogEscape(true, close);
+  const seg = (active: boolean) => cn(
+    'btn flex-1 text-xs',
+    active ? 'border-canvas-accent/60 bg-canvas-accent/10 text-canvas-text' : 'btn-secondary text-canvas-muted',
+  );
 
   // Preload the jsPDF chunk while the dialog is open so the click does less work.
   useEffect(() => { void import('@/lib/pdf/render'); }, []);
@@ -41,14 +47,14 @@ function Body() {
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50" onClick={close}>
-      <div role="dialog" aria-label="Export PDF" data-testid="pdf-dialog" className="w-[380px] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl p-5 space-y-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center"><FileText className="w-4 h-4 text-canvas-accent" /></div>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4" onClick={close}>
+      <div role="dialog" aria-modal="true" aria-label="Export PDF" data-testid="pdf-dialog" className="w-[min(380px,100%)] bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center shrink-0"><FileText className="w-4 h-4 text-canvas-accent" /></div>
             <h2 className="text-sm font-semibold text-canvas-text">Export A4 PDF</h2>
           </div>
-          <button onClick={close} aria-label="Close" className="p-1 rounded-lg text-canvas-muted hover:text-canvas-text"><X className="w-4 h-4" /></button>
+          <CloseButton onClick={close} label="Close PDF export" />
         </div>
         <div className="space-y-1.5">
           <div className="text-xs text-canvas-muted">Scope</div>
@@ -66,8 +72,8 @@ function Body() {
           ))}
         </div>
         <p className="text-xs text-canvas-muted">Laid out as a reading document: one column, book → chapters → notes in reading order, with a table of contents for longer canvases. Links become short “See also” lines. Text stays selectable.</p>
-        <button data-testid="pdf-export-btn" disabled={busy} onClick={() => void run()} className="w-full py-2.5 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90 disabled:opacity-50 flex items-center justify-center gap-2">
-          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Export PDF
+        <button data-testid="pdf-export-btn" disabled={busy} onClick={() => void run()} className="btn btn-primary w-full text-xs">
+          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden />} Export PDF
         </button>
       </div>
     </div>

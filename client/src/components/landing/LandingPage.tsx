@@ -28,7 +28,7 @@ export function LandingPage() {
           type="button"
           data-testid="landing-open-app"
           onClick={() => navigate('/app')}
-          className="text-sm text-canvas-muted hover:text-canvas-text"
+          className="btn btn-quiet text-sm"
         >
           Open canvas
         </button>
@@ -49,11 +49,11 @@ export function LandingPage() {
             type="button"
             data-testid="landing-start"
             onClick={() => navigate('/app')}
-            className="rounded-md bg-canvas-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-canvas-accent/90"
+            className="btn btn-primary"
           >
             Start a free local canvas
           </button>
-          <a href="#pricing" className="rounded-md border border-canvas-line bg-canvas-surface px-4 py-2.5 text-sm text-canvas-text hover:bg-canvas-bg">
+          <a href="#pricing" className="btn btn-secondary no-underline">
             See pricing
           </a>
         </div>
@@ -87,7 +87,7 @@ export function LandingPage() {
               {status?.paymentLinkUrl ? (
                 <a
                   href={status.paymentLinkUrl}
-                  className="inline-flex justify-center rounded-md bg-canvas-accent px-3 py-2 text-sm text-white"
+                  className="btn btn-primary w-full no-underline"
                 >
                   Upgrade for $10
                 </a>
@@ -105,7 +105,7 @@ export function LandingPage() {
                     });
                   }
                 }}
-                className="inline-flex justify-center rounded-md border border-canvas-border bg-canvas-bg px-3 py-2 text-sm text-canvas-text hover:bg-canvas-border/20"
+                className="btn btn-secondary w-full"
               >
                 Request to pay by email
               </button>

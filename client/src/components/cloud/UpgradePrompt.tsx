@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { requestUpgradePayment } from '@/lib/cloud/api';
 import { DEFAULT_UPGRADE_CONTACT_EMAIL, upgradeMailto } from '@/lib/cloud/upgrade';
 import { useUIStore } from '@/stores/ui.store';
+import { CloseButton } from '@/components/ui/CloseButton';
+import { useDialogEscape } from '@/hooks/useDialogEscape';
 
 export interface UpgradePromptProps {
   accountEmail?: string | null;
@@ -22,6 +24,8 @@ export function UpgradePrompt({
   const toast = useUIStore((s) => s.toast);
   const [busy, setBusy] = useState(false);
   const contact = upgradeContactEmail || DEFAULT_UPGRADE_CONTACT_EMAIL;
+  const close = useCallback(() => onClose(), [onClose]);
+  useDialogEscape(dialog, close);
 
   const requestPay = async () => {
     if (!accountEmail) {
@@ -48,14 +52,21 @@ export function UpgradePrompt({
   const body = (
     <div
       role={dialog ? 'dialog' : undefined}
+      aria-modal={dialog ? true : undefined}
       aria-label={dialog ? 'Upgrade to Cloud Sync' : undefined}
       data-testid="upgrade-dialog"
       className={dialog
-        ? 'w-[min(400px,92vw)] rounded-xl border border-canvas-border bg-canvas-surface p-5'
-        : ''}
+        ? 'relative w-[min(400px,92vw)] rounded-xl border border-canvas-border bg-canvas-surface p-5 shadow-chat'
+        : 'relative'}
       onClick={dialog ? (e) => e.stopPropagation() : undefined}
     >
-      <h2 className="text-base font-medium text-canvas-text">Cloud Sync is $10</h2>
+      {dialog ? (
+        <div className="absolute right-3 top-3">
+          <CloseButton onClick={close} label="Close upgrade dialog" testId="upgrade-close" />
+        </div>
+      ) : null}
+
+      <h2 className="pr-10 text-base font-medium text-canvas-text">Cloud Sync is $10</h2>
       <p className="mt-2 text-sm leading-relaxed text-canvas-muted">
         Local canvases stay free. Cloud Sync signs in with Google and keeps your canvases across devices.
       </p>
@@ -73,7 +84,7 @@ export function UpgradePrompt({
         {paymentLinkUrl ? (
           <a
             href={paymentLinkUrl}
-            className="inline-flex justify-center rounded-md bg-canvas-accent px-3 py-2 text-sm text-white"
+            className="btn btn-primary w-full"
             data-testid="payment-link"
           >
             Upgrade for $10
@@ -84,7 +95,7 @@ export function UpgradePrompt({
           data-testid="request-to-pay"
           disabled={busy || (!accountEmail && dialog)}
           onClick={() => void requestPay()}
-          className="inline-flex justify-center rounded-md border border-canvas-border bg-canvas-bg px-3 py-2 text-sm text-canvas-text hover:bg-canvas-border/20 disabled:opacity-50"
+          className="btn btn-secondary w-full"
         >
           {busy ? 'Sending…' : 'Request to pay by email'}
         </button>
@@ -96,7 +107,12 @@ export function UpgradePrompt({
       </div>
 
       {dialog ? (
-        <button type="button" className="mt-4 block text-xs text-canvas-muted" onClick={onClose} data-testid="upgrade-dismiss">
+        <button
+          type="button"
+          className="btn btn-quiet mt-4 text-xs"
+          onClick={close}
+          data-testid="upgrade-dismiss"
+        >
           Keep using local canvases
         </button>
       ) : null}
@@ -107,8 +123,8 @@ export function UpgradePrompt({
 
   return (
     <div
-      className="fixed inset-0 z-[180] flex items-center justify-center bg-black/20"
-      onClick={onClose}
+      className="fixed inset-0 z-[180] flex items-center justify-center bg-black/20 p-4"
+      onClick={close}
       data-testid="upgrade-overlay"
     >
       {body}
