@@ -7,7 +7,7 @@ import { CloseButton } from '@/components/ui/CloseButton';
 import { cn } from '@/lib/utils';
 import { fetchCloudStatus, startGoogleSignIn } from '@/lib/cloud/api';
 import { getAgentStatus } from '@/lib/agent/provider';
-import { configureTurnstile, requestTurnstile } from '@/lib/cloud/turnstile';
+import { configureTurnstile } from '@/lib/cloud/turnstile';
 import { useUIStore } from '@/stores/ui.store';
 import { TemplatePicker } from '@/components/templates/TemplatePicker';
 import { getTemplate, type TemplateId } from '@/lib/templates';
@@ -153,15 +153,9 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
                         track('onboarding_completed');
                         setHideAgentInput(false);
                         const status = await fetchCloudStatus();
-                        configureTurnstile({ siteKey: status.turnstileSiteKey, required: status.turnstileRequired });
                         if (status.user) {
                           onFinish();
                           toast('You are signed in — try a note in the agent bar with free Gemini.', 'success');
-                          return;
-                        }
-                        if (status.turnstileRequired) {
-                          const token = await requestTurnstile('signin');
-                          await startGoogleSignIn(token);
                           return;
                         }
                         await startGoogleSignIn();

@@ -14,6 +14,8 @@ import { TemplatePicker } from '@/components/templates/TemplatePicker';
 import { getTemplate, type TemplateId } from '@/lib/templates';
 import { EMPTY_BOOK } from '@/stores/canvas.store';
 import { CloseButton } from '@/components/ui/CloseButton';
+import { CanvasCreateBlockedError } from '@/lib/cloud/canvasGate';
+import { startGoogleSignIn } from '@/lib/cloud/api';
 
 const DND_TYPE = 'application/x-canvasgpt-node';
 
@@ -78,6 +80,15 @@ function SidebarPanel({ close }: { close: () => void }) {
       setCreateParent(false);
       setRenamingId(id);
     } catch (e) {
+      if (e instanceof CanvasCreateBlockedError) {
+        toast(e.message, 'info');
+        try {
+          await startGoogleSignIn();
+        } catch (signInErr) {
+          toast(signInErr instanceof Error ? signInErr.message : 'Sign-in failed', 'error');
+        }
+        return;
+      }
       const msg = e instanceof Error ? e.message : 'Could not create canvas';
       toast(msg, 'info');
     }

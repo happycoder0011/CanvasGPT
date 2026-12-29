@@ -5,8 +5,7 @@ import {
 import { json, originOf, type CloudEnv } from '../../lib/env';
 import { readTurnstileToken, requireHuman, turnstileConfigured } from '../../lib/turnstile';
 
-async function startGoogle(request: Request, env: CloudEnv, setCookie?: string): Promise<Response> {
-  const state = randomToken();
+function googleAuthorizationUrl(request: Request, env: CloudEnv, state: string): string {
   const redirectUri = `${originOf(request)}/api/auth/callback`;
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.searchParams.set('client_id', env.GOOGLE_CLIENT_ID!);
@@ -15,13 +14,28 @@ async function startGoogle(request: Request, env: CloudEnv, setCookie?: string):
   url.searchParams.set('scope', 'openid email profile');
   url.searchParams.set('state', state);
   url.searchParams.set('prompt', 'select_account');
+  return url.toString();
+}
+
+/** GET: 302 redirect when Turnstile is off. POST: JSON `{ authorizationUrl }` + cookies. */
+async function startGoogle(
+  request: Request,
+  env: CloudEnv,
+  opts: { setCookie?: string; mode: 'redirect' | 'json' },
+): Promise<Response> {
+  const state = randomToken();
+  const authorizationUrl = googleAuthorizationUrl(request, env, state);
   const secure = isSecureRequest(request);
-  const headers = new Headers({
-    Location: url.toString(),
-    'Cache-Control': 'no-store',
-  });
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
   headers.append('Set-Cookie', cookieHeader(OAUTH_STATE_COOKIE, state, { maxAge: 600, secure }));
-  if (setCookie) headers.append('Set-Cookie', setCookie);
+  if (opts.setCookie) headers.append('Set-Cookie', opts.setCookie);
+
+  if (opts.mode === 'json') {
+    headers.set('Content-Type', 'application/json');
+    return new Response(JSON.stringify({ authorizationUrl }), { status: 200, headers });
+  }
+
+  headers.set('Location', authorizationUrl);
   return new Response(null, { status: 302, headers });
 }
 
@@ -32,7 +46,7 @@ export const onRequestGet: PagesFunction<CloudEnv> = async ({ request, env }) =>
   if (turnstileConfigured(env)) {
     return json({ error: 'Complete the bot check, then sign in.', turnstileRequired: true }, 403);
   }
-  return startGoogle(request, env);
+  return startGoogle(request, env, { mode: 'redirect' });
 };
 
 export const onRequestPost: PagesFunction<CloudEnv> = async ({ request, env }) => {
@@ -44,7 +58,7 @@ export const onRequestPost: PagesFunction<CloudEnv> = async ({ request, env }) =
   if (turnstileConfigured(env)) {
     const human = await requireHuman(request, env, 'signin', { turnstileToken: readTurnstileToken(request, body) });
     if (!human.ok) return human.response;
-    return startGoogle(request, env, human.setCookie);
+    return startGoogle(request, env, { mode: 'json', setCookie: human.setCookie });
   }
-  return startGoogle(request, env);
+  return startGoogle(request, env, { mode: 'json' });
 };

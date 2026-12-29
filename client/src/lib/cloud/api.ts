@@ -1,4 +1,5 @@
 import type { CloudSyncPlan } from './pricing';
+import { configureTurnstile, requestTurnstile } from './turnstile';
 
 export interface CloudUser {
   id: string;
@@ -81,27 +82,51 @@ export async function logoutCloud(): Promise<void> {
   await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
 }
 
-export async function startGoogleSignIn(turnstileToken?: string): Promise<void> {
-  if (turnstileToken) {
-    const res = await fetch('/api/auth/google', {
-      method: 'POST',
-      credentials: 'same-origin',
-      redirect: 'manual',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ turnstileToken }),
-    });
-    const next = res.headers.get('Location');
-    if (next) {
-      location.href = next;
-      return;
-    }
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: 'Sign-in failed' })) as { error?: string };
-      throw new Error(err.error || 'Sign-in failed');
-    }
-    return;
+/** Only allow navigating to Google's OAuth host after a Turnstile-gated POST. */
+export function isGoogleAuthorizationUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && parsed.hostname === 'accounts.google.com';
+  } catch {
+    return false;
   }
-  location.href = '/api/auth/google';
+}
+
+/**
+ * Start Google OAuth. When Turnstile is required, runs the widget first, then POSTs
+ * to `/api/auth/google` and navigates to the `authorizationUrl` in the JSON body
+ * (browsers hide `Location` on opaque redirects, so we never rely on that header).
+ */
+export async function startGoogleSignIn(turnstileToken?: string): Promise<void> {
+  const status = await fetchCloudStatus();
+  configureTurnstile({ siteKey: status.turnstileSiteKey, required: status.turnstileRequired });
+  if (!status.oauthConfigured) {
+    throw new Error('Google sign-in is not configured yet.');
+  }
+
+  let token = turnstileToken ?? '';
+  if (!token && status.turnstileRequired) {
+    token = await requestTurnstile('signin');
+  }
+
+  const res = await fetch('/api/auth/google', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(token ? { turnstileToken: token } : {}),
+  });
+  const data = await res.json().catch(() => ({})) as {
+    authorizationUrl?: string;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(data.error || 'Sign-in failed');
+  }
+  const next = data.authorizationUrl;
+  if (!next || !isGoogleAuthorizationUrl(next)) {
+    throw new Error('Sign-in failed');
+  }
+  location.href = next;
 }
 
 export interface RemoteCanvas {
