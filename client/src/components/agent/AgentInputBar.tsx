@@ -22,6 +22,7 @@ export function AgentInputBar() {
   const [focused, setFocused] = useState(false);
   const [hintIdx, setHintIdx] = useState(0);
   const busy = useUIStore((s) => s.agentBusy);
+  const hideAgentInput = useUIStore((s) => s.hideAgentInput);
   const toasts = useUIStore((s) => s.toasts);
   const dismiss = useUIStore((s) => s.dismissToast);
   const toast = useUIStore((s) => s.toast);
@@ -103,6 +104,8 @@ export function AgentInputBar() {
     : hasConfiguredProvider
       ? (keyRejected ? 'The last request was rejected. Check your AI key.' : `Map agent ready · ${activeLabel}${activeModel ? ` · ${activeModel}` : ''}`)
       : 'Basic mode without AI. Add a key for the full agent.';
+
+  if (hideAgentInput) return null;
 
   const plainHints = tmpl.id === 'research'
     ? [

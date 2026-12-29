@@ -222,7 +222,7 @@ export function LandingPage() {
             <button
               type="button"
               data-testid="landing-early-access-cta"
-              className="btn btn-quiet mt-3 text-sm"
+              className="btn btn-primary mt-3 text-sm"
               onClick={() => navigate('/app')}
             >
               Open canvas to claim

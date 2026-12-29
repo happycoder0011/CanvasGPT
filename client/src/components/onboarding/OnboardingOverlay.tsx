@@ -25,6 +25,7 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
   const [templateId, setTemplateId] = useState<TemplateId>('book');
   const openSettings = useSettingsStore((s) => s.openSettings);
   const setOfflineOk = useSettingsStore((s) => s.setOfflineOk);
+  const setHideAgentInput = useUIStore((s) => s.setHideAgentInput);
   const setTemplate = useCanvasStore((s) => s.setTemplate);
   const toast = useUIStore((s) => s.toast);
 
@@ -36,15 +37,19 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
     });
   }, []);
 
+  // Hide the real agent bar only during the canned demo (fake bar sits in its place).
+  useEffect(() => {
+    setHideAgentInput(phase === 'demo');
+    return () => setHideAgentInput(false);
+  }, [phase, setHideAgentInput]);
+
   const finish = useCallback((event: 'onboarding_completed' | 'onboarding_skipped') => {
+    setHideAgentInput(false);
     track(event);
     onFinish();
-  }, [onFinish]);
+  }, [onFinish, setHideAgentInput]);
 
-  const skip = () => {
-    if (phase === 'demo') finish('onboarding_skipped');
-    else finish('onboarding_skipped');
-  };
+  const skip = () => finish('onboarding_skipped');
 
   React.useEffect(() => {
     track('onboarding_started');
@@ -54,33 +59,38 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
     <div className="fixed inset-0 z-[160] pointer-events-none" data-testid="onboarding-overlay">
       {phase === 'demo' && (
         <>
-          <div className="pointer-events-auto absolute inset-0 bg-black/25" aria-hidden />
-          <div className="pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3">
-            <p className="text-xs text-canvas-text bg-canvas-surface/95 border border-canvas-border rounded-full px-3 py-1.5 shadow-sm">
+          {/* No full-screen dim — keep the demo map bright and readable. */}
+          <div
+            className="pointer-events-auto absolute top-[4.25rem] left-1/2 -translate-x-1/2 z-[170] flex items-center gap-3 max-sm:top-28 max-sm:left-3 max-sm:right-3 max-sm:translate-x-0 max-sm:justify-center max-sm:flex-wrap"
+            data-testid="onboarding-demo-banner"
+          >
+            <p className="text-xs text-canvas-text bg-canvas-surface border border-canvas-border rounded-full px-3 py-1.5 shadow-md">
               Watch a quick demo — your notes become a linked map
             </p>
-            <button type="button" data-testid="onboarding-skip" onClick={skip} className="btn btn-secondary text-xs">
+            <button type="button" data-testid="onboarding-skip" onClick={skip} className="btn btn-secondary text-xs shadow-md">
               Skip
             </button>
           </div>
+          {/* Same footprint as AgentInputBar so nothing peeks through underneath. */}
           <div
-            className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 w-[min(540px,calc(100vw-2rem))] flex items-end gap-2 pl-4 pr-2 py-2 rounded-xl border border-canvas-accent/50 bg-canvas-surface/95 shadow-lg"
+            className="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-[170] w-[min(40rem,calc(100vw-2rem))] flex items-end gap-2 pl-4 pr-2 py-2.5 rounded-2xl border border-canvas-accent/55 bg-canvas-surface shadow-lg max-sm:bottom-[max(1rem,env(safe-area-inset-bottom))]"
+            data-testid="onboarding-demo-input"
             aria-hidden
           >
-            <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-canvas-accent animate-pulse" />
-            <p className="flex-1 text-sm text-canvas-text min-h-[1.25rem]">
-              {typing}
-              <span className="inline-block w-0.5 h-4 ml-0.5 bg-canvas-accent animate-pulse align-middle" />
+            <span className="w-2 h-2 rounded-full shrink-0 mb-2.5 bg-canvas-accent animate-pulse" />
+            <p className="flex-1 text-sm text-canvas-text min-h-[1.25rem] py-1.5 leading-5">
+              {typing || <span className="text-canvas-muted">Typing a note…</span>}
+              {typing ? <span className="inline-block w-0.5 h-4 ml-0.5 bg-canvas-accent animate-pulse align-middle" /> : null}
             </p>
-            <Mic className="w-4 h-4 text-canvas-muted shrink-0" />
-            <CornerDownLeft className="w-4 h-4 text-canvas-muted shrink-0" />
+            <Mic className="w-4 h-4 text-canvas-muted shrink-0 mb-2" />
+            <CornerDownLeft className="w-4 h-4 text-canvas-muted shrink-0 mb-2" />
           </div>
           <AgentDemo onComplete={() => setPhase('template')} onTypingPreview={setTyping} />
         </>
       )}
 
       {phase === 'template' && (
-        <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-end pb-28 px-4">
+        <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-end pb-28 px-4 bg-black/15">
           <div
             role="dialog"
             aria-modal="true"
@@ -115,7 +125,7 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
       )}
 
       {phase === 'cta' && (
-        <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-end pb-28 px-4">
+        <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-end pb-28 px-4 bg-black/15">
           <div
             role="dialog"
             aria-modal="true"
@@ -141,6 +151,7 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
                     void (async () => {
                       try {
                         track('onboarding_completed');
+                        setHideAgentInput(false);
                         const status = await fetchCloudStatus();
                         configureTurnstile({ siteKey: status.turnstileSiteKey, required: status.turnstileRequired });
                         if (status.user) {
@@ -169,6 +180,7 @@ export function OnboardingOverlay({ onFinish }: OnboardingOverlayProps) {
                 className={cn('btn text-sm', freeTrial && oauthConfigured ? 'btn-secondary' : 'btn-primary')}
                 onClick={() => {
                   track('onboarding_completed');
+                  setHideAgentInput(false);
                   openSettings('agent-key');
                   onFinish();
                 }}

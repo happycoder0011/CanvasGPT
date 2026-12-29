@@ -26,21 +26,23 @@ export interface AgentDemoProps {
  * Shows one note becoming a small linked map with room for arrows.
  */
 export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
-  const ran = useRef(false);
+  // Keep callbacks in refs so parent setState (typing preview) does not re-run this effect.
   const onCompleteRef = useRef(onComplete);
   const onTypingRef = useRef(onTypingPreview);
   onCompleteRef.current = onComplete;
   onTypingRef.current = onTypingPreview;
 
   useEffect(() => {
-    if (ran.current) return;
-    ran.current = true;
     const signal = { cancelled: false };
 
     void (async () => {
       const store = () => useCanvasStore.getState();
       const highlight = (ids: string[]) => useUIStore.getState().highlight(ids);
       const type = (text: string) => onTypingRef.current?.(text);
+
+      // StrictMode remounts once in dev — clear any partial first-pass blocks.
+      store().resetCanvas();
+      type('');
 
       // Wide, readable layout so arrows aren't buried under blocks.
       const ROOT = { x: 160, y: 200 };
@@ -53,11 +55,12 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       if (signal.cancelled) return;
       type('');
 
+      // Title in meta (header chip); body as separate markdown paragraphs so lines don't run together.
       const root = store().addBlock(
         'note',
         ROOT,
-        '**Weekend in Portland**\n\nFood, hikes, and bookstores',
-        { size: { width: 260, height: 120 } },
+        'Food, hikes, and bookstores',
+        { size: { width: 260, height: 110 }, meta: { kind: 'note', title: 'Weekend in Portland' } },
       );
       highlight([root]);
       cameraActions.fitAll();
@@ -72,8 +75,8 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       const sat = store().addBlock(
         'note',
         SAT,
-        '**Saturday**\nCoffee at Proud Mary\nForest Park hike',
-        { size: { width: 240, height: 120 } },
+        'Coffee at Proud Mary\n\nForest Park hike',
+        { size: { width: 240, height: 120 }, meta: { kind: 'note', title: 'Saturday' } },
       );
       store().addConnection(root, sat, { relation: 'leads-to', select: false });
       highlight([sat]);
@@ -89,8 +92,8 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       const sun = store().addBlock(
         'note',
         SUN,
-        '**Sunday**\nPowell\'s Books\nFood hall lunch',
-        { size: { width: 240, height: 120 } },
+        "Powell's Books\n\nFood hall lunch",
+        { size: { width: 240, height: 120 }, meta: { kind: 'note', title: 'Sunday' } },
       );
       store().addConnection(root, sun, { relation: 'leads-to', select: false });
       highlight([sun]);
@@ -101,8 +104,8 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       const tip = store().addBlock(
         'note',
         TIP,
-        'The agent turns notes into a linked map',
-        { size: { width: 220, height: 100 } },
+        'Notes become a linked map',
+        { size: { width: 220, height: 100 }, meta: { kind: 'note', title: 'How it works' } },
       );
       store().addConnection(sat, tip, { relation: 'relates-to', select: false });
       store().addConnection(sun, tip, { relation: 'relates-to', select: false });
