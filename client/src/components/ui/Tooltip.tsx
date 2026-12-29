@@ -37,6 +37,17 @@ function positionFor(side: TooltipSide, rect: DOMRect, gap: number) {
   }
 }
 
+/** Prefer the requested side, but flip when the tooltip would clip the viewport. */
+function fitSide(preferred: TooltipSide, rect: DOMRect, tipH = 28, tipW = 160, gap = 6): TooltipSide {
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1400;
+  if (preferred === 'top' && rect.top < tipH + gap + 4) return 'bottom';
+  if (preferred === 'bottom' && rect.bottom + tipH + gap > vh - 4) return 'top';
+  if (preferred === 'left' && rect.left < tipW + gap + 4) return 'right';
+  if (preferred === 'right' && rect.right + tipW + gap > vw - 4) return 'left';
+  return preferred;
+}
+
 /** Styled tooltip on hover (delayed) and keyboard focus (immediate). */
 export function Tooltip({ label, shortcut, side = 'top', children }: TooltipProps) {
   const [open, setOpen] = useState(false);
@@ -48,7 +59,8 @@ export function Tooltip({ label, shortcut, side = 'top', children }: TooltipProp
   const updatePosition = useCallback(() => {
     const el = triggerRef.current;
     if (!el) return;
-    const pos = positionFor(side, el.getBoundingClientRect(), 6);
+    const rect = el.getBoundingClientRect();
+    const pos = positionFor(fitSide(side, rect), rect, 6);
     setStyle({ top: pos.top, left: pos.left, transform: pos.transform });
   }, [side]);
 

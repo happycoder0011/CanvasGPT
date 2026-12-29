@@ -171,6 +171,7 @@ export function Toolbar() {
             key={mode}
             label={label}
             shortcut={shortcut}
+            side="bottom"
             onClick={() => handleToolClick(mode)}
             className={cn(activeTool === mode && 'is-active')}
             aria-pressed={activeTool === mode}
@@ -181,6 +182,7 @@ export function Toolbar() {
         <IconButton
           label="Marquee select (drag on empty canvas; Shift adds to selection)"
           shortcut="M"
+          side="bottom"
           data-testid="tool-marquee"
           aria-pressed={marqueeMode}
           onClick={() => setMarqueeMode(!marqueeMode)}
