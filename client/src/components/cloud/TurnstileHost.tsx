@@ -17,7 +17,14 @@ function loadScript(): Promise<void> {
   if (window.turnstile) return Promise.resolve();
   const existing = document.querySelector('script[data-canvasgpt-turnstile]');
   if (existing) {
-    return new Promise((resolve) => existing.addEventListener('load', () => resolve(), { once: true }));
+    return new Promise((resolve, reject) => {
+      if (window.turnstile) {
+        resolve();
+        return;
+      }
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Could not load Turnstile')), { once: true });
+    });
   }
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -31,44 +38,121 @@ function loadScript(): Promise<void> {
   });
 }
 
+/**
+ * Overlay that renders an explicit Turnstile widget while a challenge is pending.
+ *
+ * Stability notes (headless Chrome / StrictMode):
+ * - Do not tear down + fail on transient `error-callback` — reset and show a message.
+ * - Ignore async work after effect cleanup (StrictMode remount) so a cancelled
+ *   load cannot failTurnstile the remounted challenge.
+ * - Keep the widget mounted for the life of `pending`; do not remount on every
+ *   parent re-render.
+ */
 export function TurnstileHost() {
   const [, bump] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const state = getTurnstileState();
+  const pending = state.pending;
+  const siteKey = state.siteKey;
 
   useEffect(() => subscribeTurnstile(() => bump((n) => n + 1)), []);
 
   useEffect(() => {
-    if (!state.pending || !state.siteKey || !box.current) return;
+    if (!pending || !siteKey) {
+      setError(null);
+      return;
+    }
+
     let cancelled = false;
-    void loadScript().then(() => {
-      if (cancelled || !box.current || !window.turnstile || !state.siteKey) return;
-      if (widgetId.current) window.turnstile.remove(widgetId.current);
+    setError(null);
+
+    const mount = async () => {
+      try {
+        await loadScript();
+      } catch {
+        if (cancelled) return;
+        const message = 'Could not load the bot check';
+        setError(message);
+        failTurnstile(message);
+        return;
+      }
+      if (cancelled || !box.current || !window.turnstile) return;
+      if (widgetId.current) return;
+
+      const action = getTurnstileState().action;
       widgetId.current = window.turnstile.render(box.current, {
-        sitekey: state.siteKey,
-        action: state.action,
-        callback: (token: string) => completeTurnstile(token),
-        'error-callback': () => failTurnstile('Bot check failed'),
-        'expired-callback': () => { if (widgetId.current) window.turnstile?.reset(widgetId.current); },
+        sitekey: siteKey,
+        action,
+        callback: (token: string) => {
+          if (cancelled) return;
+          setError(null);
+          completeTurnstile(token);
+        },
+        // Transient widget errors (common in headless / after remount): reset,
+        // keep the dialog open, and tell the user — do not failTurnstile.
+        'error-callback': () => {
+          if (cancelled) return;
+          setError('Bot check had a problem. Retrying…');
+          if (widgetId.current) {
+            try { window.turnstile?.reset(widgetId.current); }
+            catch { /* widget may already be gone */ }
+          }
+        },
+        'expired-callback': () => {
+          if (cancelled) return;
+          if (widgetId.current) {
+            try { window.turnstile?.reset(widgetId.current); }
+            catch { /* ignore */ }
+          }
+        },
       });
-    }).catch(() => failTurnstile('Could not load the bot check'));
+    };
+
+    // Wait a frame so the ref is attached after the dialog mounts.
+    const frame = requestAnimationFrame(() => { void mount(); });
+
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frame);
       if (widgetId.current && window.turnstile) {
-        window.turnstile.remove(widgetId.current);
+        try { window.turnstile.remove(widgetId.current); }
+        catch { /* ignore */ }
         widgetId.current = null;
       }
     };
-  }, [state.pending, state.siteKey, state.action]);
+  }, [pending, siteKey]);
 
-  if (!state.pending) return null;
+  if (!pending) return null;
+
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/20" role="dialog" aria-label="Bot check">
-      <div className="w-[min(360px,92vw)] rounded-xl border border-canvas-border bg-canvas-surface p-4 shadow-chat">
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/20"
+      role="dialog"
+      aria-label="Bot check"
+      aria-modal="true"
+      // Backdrop clicks must not dismiss — only Cancel / hard failure should.
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div
+        className="w-[min(360px,92vw)] rounded-xl border border-canvas-border bg-canvas-surface p-4 shadow-chat"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
         <p className="text-sm text-canvas-text mb-3">Quick check that you are a person.</p>
-        <div ref={box} />
-        <button type="button" className="mt-3 text-xs text-canvas-muted hover:text-canvas-text" onClick={() => failTurnstile()}>
+        <div ref={box} data-testid="turnstile-widget" />
+        {error ? (
+          <p className="mt-2 text-xs text-red-600" role="alert" data-testid="turnstile-error">
+            {error}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="mt-3 text-xs text-canvas-muted hover:text-canvas-text"
+          onClick={() => failTurnstile()}
+        >
           Cancel
         </button>
       </div>

@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiFetch, completeTurnstile, configureTurnstile, getTurnstileState } from './turnstile';
+import {
+  apiFetch, completeTurnstile, configureTurnstile, getTurnstileState, requestTurnstile,
+  resetTurnstileForTests,
+} from './turnstile';
 
 describe('apiFetch Turnstile gate', () => {
   beforeEach(() => {
-    // ensureHuman no-ops when `window` is undefined (Node). Stub a browser-like global.
     vi.stubGlobal('window', globalThis);
+    resetTurnstileForTests();
     configureTurnstile({ siteKey: 'site', required: true });
     vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
-    configureTurnstile({ siteKey: null, required: false });
+    resetTurnstileForTests();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -21,44 +24,86 @@ describe('apiFetch Turnstile gate', () => {
     completeTurnstile(token);
   }
 
-  it('ensures a human cookie via /api/auth/turnstile before AI POSTs', async () => {
+  it('does not preemptively show Turnstile before the first AI POST', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const res = await apiFetch('/api/ai/stream', { method: 'POST', body: '{}' });
+
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/ai/stream', expect.objectContaining({ method: 'POST' }));
+    expect(getTurnstileState().pending).toBe(false);
+  });
+
+  it('prompts Turnstile only after a turnstileRequired 403, then retries', async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ turnstileRequired: true }), { status: 403 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })) // ensureHuman
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })); // AI
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })); // retry
 
     const pending = apiFetch('/api/ai/stream', { method: 'POST', body: '{}' });
     await finishTurnstile('tok-ai');
     const res = await pending;
 
     expect(res.ok).toBe(true);
-    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/turnstile', expect.objectContaining({
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/ai/stream');
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/turnstile', expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ turnstileToken: 'tok-ai', action: 'ai' }),
     }));
-    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/ai/stream', expect.objectContaining({ method: 'POST' }));
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/ai/stream')).toHaveLength(2);
   });
 
-  it('retries agent POSTs after a turnstileRequired 403', async () => {
+  it('shares one in-flight Turnstile check across concurrent agent 403s', async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })) // first ensureHuman
       .mockResolvedValueOnce(new Response(JSON.stringify({ turnstileRequired: true }), { status: 403 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })) // retry ensureHuman
-      .mockResolvedValueOnce(new Response(JSON.stringify({ reply: 'hi' }), { status: 200 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ turnstileRequired: true }), { status: 403 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })) // ensureHuman once
+      .mockResolvedValueOnce(new Response(JSON.stringify({ reply: 'a' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ reply: 'b' }), { status: 200 }));
 
-    const pending = apiFetch('/api/agent/chat', { method: 'POST', body: '{}' });
-    await finishTurnstile('tok-agent-1');
-    for (let i = 0; i < 100; i++) {
-      await Promise.resolve();
-      if (getTurnstileState().pending) {
-        completeTurnstile('tok-agent-2');
-        break;
-      }
-    }
-    const res = await pending;
+    const a = apiFetch('/api/agent/chat', { method: 'POST', body: '{"n":1}' });
+    const b = apiFetch('/api/agent/chat', { method: 'POST', body: '{"n":2}' });
+    await finishTurnstile('tok-shared');
+    const [ra, rb] = await Promise.all([a, b]);
+
+    expect(ra.ok).toBe(true);
+    expect(rb.ok).toBe(true);
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/auth/turnstile')).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/agent/chat')).toHaveLength(4);
+  });
+
+  it('does not challenge when Turnstile is not configured (BYOK path)', async () => {
+    configureTurnstile({ siteKey: null, required: false });
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    const res = await apiFetch('/api/agent/chat', { method: 'POST', body: '{}' });
     expect(res.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith('/api/agent/chat', expect.objectContaining({ method: 'POST' }));
-    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/auth/turnstile')).toHaveLength(2);
+    expect(getTurnstileState().pending).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('requestTurnstile sharing', () => {
+  beforeEach(() => {
+    resetTurnstileForTests();
+    configureTurnstile({ siteKey: 'site', required: true });
+  });
+
+  afterEach(() => {
+    resetTurnstileForTests();
+  });
+
+  it('lets concurrent callers join one challenge instead of rejecting', async () => {
+    const a = requestTurnstile('ai');
+    const b = requestTurnstile('agent');
+    expect(getTurnstileState().pending).toBe(true);
+    completeTurnstile('shared-token');
+    await expect(a).resolves.toBe('shared-token');
+    await expect(b).resolves.toBe('shared-token');
   });
 });
