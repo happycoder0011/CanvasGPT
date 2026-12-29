@@ -24,7 +24,7 @@ export const TEMPLATES: Record<TemplateId, TemplateDef> = {
       'Takeaway: make the habit obvious',
       '/summarise the book',
     ],
-    commandHints: 'Enter queue · Ch N: · Quote: · /summarise · ? question',
+    commandHints: 'Enter adds a note · Try “Ch 1: …” or a quote · /summarise · ? asks the map',
   },
   research: {
     id: 'research',
@@ -55,7 +55,7 @@ export const TEMPLATES: Record<TemplateId, TemplateDef> = {
       'Finding: effect size was modest but reliable',
       'Future: replicate in a clinical cohort',
     ],
-    commandHints: 'Enter queue · Topic: · Source: · Scope: · Future: · ? question',
+    commandHints: 'Enter adds a note · Try Topic:, Source:, Scope:, or Future: · ? asks the map',
   },
   notes: {
     id: 'notes',
@@ -83,7 +83,7 @@ export const TEMPLATES: Record<TemplateId, TemplateDef> = {
       '? What should I revisit next week?',
       '/summarise this canvas',
     ],
-    commandHints: 'Enter queue · Section: · ? question · /summarise',
+    commandHints: 'Enter adds a note · Try “Section: …” · /summarise · ? asks the map',
   },
 };
 

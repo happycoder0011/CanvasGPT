@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, LogOut } from 'lucide-react';
 import {
-  claimEarlyAccess, deleteRemoteCanvas, fetchCloudStatus, listRemoteCanvases, logoutCloud, putRemoteCanvas, startGoogleSignIn,
+  claimEarlyAccess, deleteRemoteCanvas, fetchCloudStatus, listRemoteCanvases, logoutCloud,
+  openBillingPortal, putRemoteCanvas, startGoogleSignIn,
   type CloudStatus,
 } from '@/lib/cloud/api';
 import {
@@ -220,6 +221,22 @@ export function CloudBar() {
           <Cloud className="h-3.5 w-3.5" aria-hidden />
           {syncing ? 'Syncing…' : 'Cloud Sync'}
         </button>
+        {status?.user?.isPro && status.portalAvailable ? (
+          <button
+            type="button"
+            data-testid="manage-billing"
+            className="btn btn-quiet text-xs px-2 py-1.5"
+            title="Manage or cancel Cloud Sync"
+            onClick={() => {
+              void openBillingPortal().then((r) => {
+                if (r.ok) location.href = r.link;
+                else toast(r.error, 'error');
+              });
+            }}
+          >
+            Billing
+          </button>
+        ) : null}
         {status?.user ? (
           <button
             type="button"

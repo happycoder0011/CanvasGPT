@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useCanvasStore } from '@/stores/canvas.store';
 import { useUIStore } from '@/stores/ui.store';
+import { cameraActions } from '@/lib/cameraController';
 
 const delay = (ms: number, signal: { cancelled: boolean }) =>
   new Promise<void>((resolve) => {
@@ -20,10 +21,12 @@ export interface AgentDemoProps {
   onTypingPreview?: (text: string) => void;
 }
 
-/** Canned canvas animation — no AI or network. Runs once on mount. */
+/**
+ * Canned canvas animation — no AI or network.
+ * Shows one note becoming a small linked map with room for arrows.
+ */
 export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
   const ran = useRef(false);
-  // Parent state updates (typing preview) must not cancel the demo via effect cleanup.
   const onCompleteRef = useRef(onComplete);
   const onTypingRef = useRef(onTypingPreview);
   onCompleteRef.current = onComplete;
@@ -39,14 +42,26 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       const highlight = (ids: string[]) => useUIStore.getState().highlight(ids);
       const type = (text: string) => onTypingRef.current?.(text);
 
+      // Wide, readable layout so arrows aren't buried under blocks.
+      const ROOT = { x: 160, y: 200 };
+      const SAT = { x: 520, y: 80 };
+      const SUN = { x: 520, y: 320 };
+      const TIP = { x: 860, y: 200 };
+
       type('Weekend in Portland — food, hikes, and bookstores');
       await delay(900, signal);
       if (signal.cancelled) return;
       type('');
 
-      const root = store().addBlock('note', { x: 80, y: 120 }, '**Weekend in Portland**');
+      const root = store().addBlock(
+        'note',
+        ROOT,
+        '**Weekend in Portland**\n\nFood, hikes, and bookstores',
+        { size: { width: 260, height: 120 } },
+      );
       highlight([root]);
-      await delay(1100, signal);
+      cameraActions.fitAll();
+      await delay(1000, signal);
       if (signal.cancelled) return;
 
       type('Saturday: Proud Mary coffee + Forest Park hike');
@@ -54,9 +69,15 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       if (signal.cancelled) return;
       type('');
 
-      const sat = store().addBlock('note', { x: 380, y: 80 }, 'Saturday: coffee + **Forest Park** hike');
-      store().addConnection(root, sat);
+      const sat = store().addBlock(
+        'note',
+        SAT,
+        '**Saturday**\nCoffee at Proud Mary\nForest Park hike',
+        { size: { width: 240, height: 120 } },
+      );
+      store().addConnection(root, sat, { relation: 'leads-to', select: false });
       highlight([sat]);
+      cameraActions.fitAll();
       await delay(1000, signal);
       if (signal.cancelled) return;
 
@@ -65,16 +86,29 @@ export function AgentDemo({ onComplete, onTypingPreview }: AgentDemoProps) {
       if (signal.cancelled) return;
       type('');
 
-      const sun = store().addBlock('note', { x: 360, y: 280 }, 'Sunday: **Powell\'s** + food hall');
-      store().addConnection(root, sun);
+      const sun = store().addBlock(
+        'note',
+        SUN,
+        '**Sunday**\nPowell\'s Books\nFood hall lunch',
+        { size: { width: 240, height: 120 } },
+      );
+      store().addConnection(root, sun, { relation: 'leads-to', select: false });
       highlight([sun]);
+      cameraActions.fitAll();
       await delay(900, signal);
       if (signal.cancelled) return;
 
-      const links = store().addBlock('note', { x: 80, y: 300 }, 'Link ideas with the agent — or press **L** to connect blocks manually');
-      store().addConnection(root, links);
-      highlight([links]);
-      await delay(700, signal);
+      const tip = store().addBlock(
+        'note',
+        TIP,
+        'The agent turns notes into a linked map',
+        { size: { width: 220, height: 100 } },
+      );
+      store().addConnection(sat, tip, { relation: 'relates-to', select: false });
+      store().addConnection(sun, tip, { relation: 'relates-to', select: false });
+      highlight([tip]);
+      cameraActions.fitAll();
+      await delay(800, signal);
 
       if (!signal.cancelled) onCompleteRef.current();
     })();
