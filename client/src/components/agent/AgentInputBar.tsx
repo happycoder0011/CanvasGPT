@@ -6,8 +6,7 @@ import { initAgentQueue, submitInput } from '@/lib/agent/runtime';
 import { NoteQueueStrip } from './NoteQueueStrip';
 import { useDictation } from '@/hooks/useDictation';
 import { cn } from '@/lib/utils';
-import { fetchCloudStatus, startGoogleSignIn } from '@/lib/cloud/api';
-import { configureTurnstile, requestTurnstile } from '@/lib/cloud/turnstile';
+import { startGoogleSignIn } from '@/lib/cloud/api';
 import { getTemplate } from '@/lib/templates';
 import { useCanvasStore } from '@/stores/canvas.store';
 
@@ -49,17 +48,6 @@ export function AgentInputBar() {
 
   const signInForFree = async () => {
     try {
-      const status = await fetchCloudStatus();
-      configureTurnstile({ siteKey: status.turnstileSiteKey, required: status.turnstileRequired });
-      if (!status.oauthConfigured) {
-        toast('Google sign-in is not configured yet.', 'info');
-        return;
-      }
-      if (status.turnstileRequired) {
-        const token = await requestTurnstile('signin');
-        await startGoogleSignIn(token);
-        return;
-      }
       await startGoogleSignIn();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Sign-in failed', 'error');

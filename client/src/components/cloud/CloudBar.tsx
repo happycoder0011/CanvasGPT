@@ -9,7 +9,7 @@ import {
   loadPreviouslySyncedIds, planCloudSync, remoteToPersisted, savePreviouslySyncedIds,
 } from '@/lib/cloud/sync';
 import { setCanvasGateSession } from '@/lib/cloud/canvasGate';
-import { configureTurnstile, requestTurnstile } from '@/lib/cloud/turnstile';
+import { configureTurnstile } from '@/lib/cloud/turnstile';
 import { loadCanvasRecord } from '@/lib/workspace/storage';
 import { getWorkspaceKV, useWorkspaceStore } from '@/stores/workspace.store';
 import { useUIStore } from '@/stores/ui.store';
@@ -67,15 +67,6 @@ export function CloudBar() {
 
   const signIn = async () => {
     try {
-      if (!status?.oauthConfigured) {
-        toast('Google sign-in is not configured yet.', 'info');
-        return;
-      }
-      if (status.turnstileRequired) {
-        const token = await requestTurnstile('signin');
-        await startGoogleSignIn(token);
-        return;
-      }
       await startGoogleSignIn();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Sign-in failed', 'error');

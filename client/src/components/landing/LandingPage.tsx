@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, HardDrive, Sparkles } from 'lucide-react';
-import { fetchCloudStatus, startCheckout, type CloudStatus } from '@/lib/cloud/api';
+import { fetchCloudStatus, startCheckout, startGoogleSignIn, type CloudStatus } from '@/lib/cloud/api';
 import { DEFAULT_UPGRADE_CONTACT_EMAIL, upgradeMailto } from '@/lib/cloud/upgrade';
 import {
   CLOUD_SYNC_ANNUAL_PRICE_LABEL,
@@ -19,10 +19,20 @@ export function navigate(path: string) {
 export function LandingPage() {
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [showPay, setShowPay] = useState(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchCloudStatus().then(setStatus);
   }, []);
+
+  const signIn = async () => {
+    setSignInError(null);
+    try {
+      await startGoogleSignIn();
+    } catch (e) {
+      setSignInError(e instanceof Error ? e.message : 'Sign-in failed');
+    }
+  };
 
   const contact = status?.upgradeContactEmail || DEFAULT_UPGRADE_CONTACT_EMAIL;
   const earlyLeft = status?.earlyAccessRemaining;
@@ -35,15 +45,30 @@ export function LandingPage() {
     <div className="min-h-screen bg-canvas-bg text-canvas-text">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-6 py-6">
         <span className="text-sm font-medium tracking-tight">CanvasGPT</span>
-        <button
-          type="button"
-          data-testid="landing-open-app"
-          onClick={() => navigate('/app')}
-          className="btn btn-quiet text-sm"
-        >
-          Open canvas
-        </button>
+        <div className="flex items-center gap-3">
+          {status?.oauthConfigured && !status.user ? (
+            <button
+              type="button"
+              data-testid="landing-google-signin"
+              onClick={() => void signIn()}
+              className="btn btn-quiet text-sm"
+            >
+              Sign in
+            </button>
+          ) : null}
+          <button
+            type="button"
+            data-testid="landing-open-app"
+            onClick={() => navigate('/app')}
+            className="btn btn-quiet text-sm"
+          >
+            Open canvas
+          </button>
+        </div>
       </header>
+      {signInError ? (
+        <p className="mx-auto max-w-3xl px-6 text-sm text-red-600" role="alert">{signInError}</p>
+      ) : null}
 
       <main className="mx-auto max-w-3xl px-6 pb-20 pt-8">
         <p className="text-xs uppercase tracking-[0.18em] text-canvas-muted">Local-first notes</p>
@@ -143,7 +168,7 @@ export function LandingPage() {
                           if (r.ok) location.href = r.checkoutUrl;
                           else setShowPay(true);
                         });
-                      } else setShowPay(true);
+                      } else void signIn();
                     }}
                   >
                     {CLOUD_SYNC_PLANS.monthly.cta}
@@ -161,7 +186,7 @@ export function LandingPage() {
                           if (r.ok) location.href = r.checkoutUrl;
                           else setShowPay(true);
                         });
-                      } else setShowPay(true);
+                      } else void signIn();
                     }}
                   >
                     {CLOUD_SYNC_PLANS.annual.cta}
@@ -223,9 +248,13 @@ export function LandingPage() {
               type="button"
               data-testid="landing-early-access-cta"
               className="btn btn-primary mt-3 text-sm"
-              onClick={() => navigate('/app')}
+              onClick={() => {
+                if (status?.user) navigate('/app');
+                else if (status?.oauthConfigured) void signIn();
+                else navigate('/app');
+              }}
             >
-              Open canvas to claim
+              {status?.user ? 'Open canvas to claim' : 'Sign in to claim'}
             </button>
           </article>
         </section>
