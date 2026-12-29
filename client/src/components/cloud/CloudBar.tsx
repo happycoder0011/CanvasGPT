@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, LogOut } from 'lucide-react';
 import {
-  fetchCloudStatus, listRemoteCanvases, logoutCloud, putRemoteCanvas, startGoogleSignIn, type CloudStatus,
+  deleteRemoteCanvas, fetchCloudStatus, listRemoteCanvases, logoutCloud, putRemoteCanvas, startGoogleSignIn,
+  type CloudStatus,
 } from '@/lib/cloud/api';
-import { planCloudSync, remoteToPersisted } from '@/lib/cloud/sync';
+import {
+  loadPreviouslySyncedIds, planCloudSync, remoteToPersisted, savePreviouslySyncedIds,
+} from '@/lib/cloud/sync';
 import { configureTurnstile, requestTurnstile } from '@/lib/cloud/turnstile';
 import { loadCanvasRecord } from '@/lib/workspace/storage';
 import { getWorkspaceKV, useWorkspaceStore } from '@/stores/workspace.store';
@@ -111,9 +114,11 @@ export function CloudBar() {
         return;
       }
 
-      const plan = planCloudSync(locals, remote.canvases);
+      const prevSynced = loadPreviouslySyncedIds(status.user.id);
+      const plan = planCloudSync(locals, remote.canvases, prevSynced);
       let uploaded = 0;
       let downloaded = 0;
+      let deleted = 0;
       for (const action of plan) {
         if (action.type === 'upload') {
           const { local } = action;
@@ -134,12 +139,25 @@ export function CloudBar() {
             open: false,
           });
           downloaded += 1;
+        } else if (action.type === 'delete-remote') {
+          await deleteRemoteCanvas(action.id);
+          deleted += 1;
+        } else if (action.type === 'delete-local') {
+          await useWorkspaceStore.getState().remove(action.id);
+          deleted += 1;
         }
       }
+
+      // Remember the post-sync set so later local deletes are not resurrected as downloads.
+      const afterLocal = Object.values(useWorkspaceStore.getState().index.nodes)
+        .filter((n) => n.type === 'canvas')
+        .map((n) => n.id);
+      savePreviouslySyncedIds(status.user.id, afterLocal);
 
       const parts = [];
       if (uploaded) parts.push(`uploaded ${uploaded}`);
       if (downloaded) parts.push(`downloaded ${downloaded}`);
+      if (deleted) parts.push(`removed ${deleted}`);
       const skipped = plan.filter((a) => a.type === 'skip').length;
       if (!parts.length && skipped) toast(`Cloud Sync up to date (${skipped} unchanged)`, 'success');
       else toast(`Synced: ${parts.join(', ') || 'nothing to change'}`, 'success');

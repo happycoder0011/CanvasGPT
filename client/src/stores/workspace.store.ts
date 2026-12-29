@@ -8,6 +8,7 @@ import {
 import {
   deleteCanvasRecord, idbKV, loadCanvasRecord, loadWorkspace, pruneExpired, saveCanvasRecord, saveIndex, type KV,
 } from '@/lib/workspace/storage';
+import { deleteRemoteCanvas } from '@/lib/cloud/api';
 
 export const SAVE_DEBOUNCE_MS = 400;
 /** A viewport/selection-only change (panning, zooming, clicking) isn't worth a write right away. */
@@ -264,7 +265,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       const r = removeNode(index, id);
       const closingActive = !!activeId && r.removedCanvasIds.includes(activeId);
       if (closingActive && timer) { clearTimeout(timer); timer = null; firstPendingAt = 0; }
-      for (const cid of r.removedCanvasIds) await deleteCanvasRecord(kv, cid);
+      for (const cid of r.removedCanvasIds) {
+        await deleteCanvasRecord(kv, cid);
+        // Best-effort Cloud Sync tombstone so a later sync cannot resurrect the canvas.
+        void deleteRemoteCanvas(cid).catch(() => undefined);
+      }
       await commitIndex(r.index);
       if (closingActive) {
         set({ activeId: null });

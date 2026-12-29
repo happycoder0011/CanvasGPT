@@ -35,11 +35,31 @@ describe('planCloudSync', () => {
       [local('a', 300), local('b', 100), local('c', 200)],
       [remote('a', 100), remote('b', 400), remote('c', 200)],
     );
-    expect(plan.map((a) => [a.type, 'id' in a ? a.id : ('local' in a ? a.local.id : a.remote.id)])).toEqual([
+    expect(plan.map((a) => {
+      if (a.type === 'upload') return [a.type, a.local.id];
+      if (a.type === 'download') return [a.type, a.remote.id];
+      return [a.type, a.id];
+    })).toEqual([
       ['upload', 'a'],
       ['download', 'b'],
       ['skip', 'c'],
     ]);
+  });
+
+  it('pushes a remote delete when a previously synced canvas was removed locally', () => {
+    const plan = planCloudSync([], [remote('gone', 100)], ['gone']);
+    expect(plan).toEqual([{ type: 'delete-remote', id: 'gone' }]);
+  });
+
+  it('removes a local canvas deleted on another device', () => {
+    const plan = planCloudSync([local('gone', 100)], [], ['gone']);
+    expect(plan).toEqual([{ type: 'delete-local', id: 'gone' }]);
+  });
+
+  it('does not resurrect a local delete as a download', () => {
+    const plan = planCloudSync([local('keep', 50)], [remote('keep', 50), remote('deleted-here', 90)], ['keep', 'deleted-here']);
+    expect(plan.some((a) => a.type === 'download' && a.remote.id === 'deleted-here')).toBe(false);
+    expect(plan).toContainEqual({ type: 'delete-remote', id: 'deleted-here' });
   });
 });
 

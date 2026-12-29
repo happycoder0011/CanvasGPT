@@ -118,6 +118,18 @@ export async function putRemoteCanvas(id: string, title: string, data: unknown, 
   }
 }
 
+/** Soft-delete a remote canvas (clears payload server-side). Best-effort from local deletes. */
+export async function deleteRemoteCanvas(id: string): Promise<void> {
+  const res = await fetch(`/api/sync/canvases/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  });
+  if (!res.ok && res.status !== 401 && res.status !== 403) {
+    const body = await res.json().catch(() => ({})) as { error?: string };
+    throw new Error(body.error || 'Could not delete remote canvas');
+  }
+}
+
 export async function requestUpgradePayment(): Promise<{
   ok: true;
   mailto: string;

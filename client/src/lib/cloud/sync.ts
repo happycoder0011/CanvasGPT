@@ -12,18 +12,47 @@ export interface LocalCanvasForSync {
 export type SyncPlanAction =
   | { type: 'upload'; local: LocalCanvasForSync }
   | { type: 'download'; remote: RemoteCanvas }
+  | { type: 'delete-remote'; id: string }
+  | { type: 'delete-local'; id: string }
   | { type: 'skip'; id: string; reason: 'unchanged' | 'local-empty' };
+
+const SYNCED_IDS_KEY = 'cg_cloud_synced_ids';
+
+export function loadPreviouslySyncedIds(userId: string): string[] {
+  try {
+    const raw = localStorage.getItem(`${SYNCED_IDS_KEY}:${userId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePreviouslySyncedIds(userId: string, ids: string[]) {
+  try {
+    localStorage.setItem(`${SYNCED_IDS_KEY}:${userId}`, JSON.stringify([...new Set(ids)]));
+  } catch {
+    /* ignore quota */
+  }
+}
 
 /**
  * Two-way sync plan: newer wins (local lastActive vs remote updatedAt).
  * Unchanged canvases are skipped so we do not re-upload identical payloads.
+ *
+ * `previouslySyncedIds` prevents resurrection: a canvas removed locally after a
+ * successful sync becomes delete-remote; one removed remotely becomes delete-local.
+ * First-time remote-only canvases (not in that set) still download.
  */
 export function planCloudSync(
   locals: LocalCanvasForSync[],
   remotes: RemoteCanvas[],
+  previouslySyncedIds: readonly string[] = [],
 ): SyncPlanAction[] {
   const remoteById = new Map(remotes.map((r) => [r.id, r]));
   const localIds = new Set(locals.map((l) => l.id));
+  const prevSynced = new Set(previouslySyncedIds);
   const actions: SyncPlanAction[] = [];
 
   for (const local of locals) {
@@ -33,7 +62,12 @@ export function planCloudSync(
     }
     const remote = remoteById.get(local.id);
     if (!remote) {
-      actions.push({ type: 'upload', local });
+      if (prevSynced.has(local.id)) {
+        // Present last sync, missing remotely → deleted on another device.
+        actions.push({ type: 'delete-local', id: local.id });
+      } else {
+        actions.push({ type: 'upload', local });
+      }
       continue;
     }
     const remoteMs = Date.parse(remote.updatedAt) || 0;
@@ -47,7 +81,11 @@ export function planCloudSync(
   }
 
   for (const remote of remotes) {
-    if (!localIds.has(remote.id)) {
+    if (localIds.has(remote.id)) continue;
+    if (prevSynced.has(remote.id)) {
+      // Was synced before, gone locally → user deleted it here; push tombstone.
+      actions.push({ type: 'delete-remote', id: remote.id });
+    } else {
       actions.push({ type: 'download', remote });
     }
   }
