@@ -1,12 +1,20 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { bindSettingsStorageSync, useSettingsStore } from '@/stores/settings.store';
-import { getServerKeyStatus, hasConfiguredProvider, isAgentUnlocked, probeLocalProvider, resolveActiveProvider } from '@/lib/agent/provider';
+import {
+  getAgentStatus,
+  hasConfiguredProvider,
+  isAgentUnlocked,
+  probeLocalProvider,
+  resetServerKeyStatus,
+  resolveActiveProvider,
+  type SharedGeminiStatus,
+} from '@/lib/agent/provider';
 import { getProvider } from '@/lib/providers/registry';
 
 /**
  * Whether the map-agent input may be used. True for any configured provider: a browser key, a
  * server-side key, a custom endpoint, or a local model server (Ollama, LM Studio) that answers.
- * Everything that decides "configured" lives in lib/agent/provider.ts.
+ * Also exposes free Gemini trial remaining for signed-in users.
  */
 export function useAgentReady() {
   const keys = useSettingsStore((s) => s.keys);
@@ -15,13 +23,27 @@ export function useAgentReady() {
   const localReachable = useSettingsStore((s) => s.localReachable);
   const offlineOk = useSettingsStore((s) => s.offlineOk);
   const rejectedProvider = useSettingsStore((s) => s.rejectedProvider);
+  const [sharedGemini, setSharedGemini] = useState<SharedGeminiStatus | null>(null);
+  const [sharedCapExhausted, setSharedCapExhausted] = useState(false);
+
+  const loadStatus = useCallback((force = false) => {
+    if (force) resetServerKeyStatus();
+    return getAgentStatus().then((status) => {
+      useSettingsStore.getState().setServerKeys(status.providers);
+      setSharedGemini(status.sharedGemini);
+      if (status.sharedGemini?.signedIn && status.sharedGemini.userRemaining === 0) {
+        setSharedCapExhausted(true);
+      }
+      return status;
+    });
+  }, []);
 
   useEffect(() => bindSettingsStorageSync(), []);
   useEffect(() => {
     let cancelled = false;
-    void getServerKeyStatus().then((ok) => { if (!cancelled) useSettingsStore.getState().setServerKeys(ok); });
-    return () => { cancelled = true; };
-  }, []);
+    void loadStatus().then(() => { /* store updated */ }).catch(() => {});
+    return () => { cancelled = true; void cancelled; };
+  }, [loadStatus]);
 
   // Only probe localhost when the user picked a local provider (avoids a browser "local network" prompt for everyone else).
   const selected = config.provider;
@@ -31,7 +53,9 @@ export function useAgentReady() {
   useEffect(() => {
     if (!selectedLocal || reachable !== undefined && reachable !== null) return;
     let cancelled = false;
-    void probeLocalProvider(selectedLocal, selectedUrl).then((ok) => { if (!cancelled) useSettingsStore.getState().setLocalReachable(selectedLocal, ok); });
+    void probeLocalProvider(selectedLocal, selectedUrl).then((ok) => {
+      if (!cancelled) useSettingsStore.getState().setLocalReachable(selectedLocal, ok);
+    });
     return () => { cancelled = true; };
   }, [selectedLocal, selectedUrl, reachable]);
 
@@ -39,6 +63,15 @@ export function useAgentReady() {
   const active = resolveActiveProvider(state);
   const configured = hasConfiguredProvider(state);
   const ready = isAgentUnlocked({ ...state, offlineOk });
+  const usingSharedGemini = !!(
+    configured
+    && active === 'gemini'
+    && !keys.gemini?.trim()
+    && serverKeys?.gemini
+  );
+  const freeNotesRemaining = usingSharedGemini || (sharedGemini?.available && !configured)
+    ? sharedGemini?.userRemaining ?? null
+    : null;
 
   return {
     ready,
@@ -51,5 +84,14 @@ export function useAgentReady() {
     rejectedLabel: rejectedProvider ? getProvider(rejectedProvider).short : 'AI',
     openKeySettings: () => useSettingsStore.getState().openSettings('agent-key'),
     setOfflineOk: (ok: boolean) => useSettingsStore.getState().setOfflineOk(ok),
+    sharedGemini,
+    usingSharedGemini,
+    freeNotesRemaining,
+    sharedCapExhausted,
+    markSharedCapExhausted: () => {
+      setSharedCapExhausted(true);
+      setSharedGemini((prev) => (prev ? { ...prev, userRemaining: 0 } : prev));
+    },
+    refreshAgentStatus: () => loadStatus(true),
   };
 }

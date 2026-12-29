@@ -1,4 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
+import type { CloudEnv } from '../../lib/env';
+import { maxOutputTokens } from '../../lib/aiUsage';
+import { requireSharedGeminiAccess } from '../../lib/sharedGeminiGate';
 
 interface AIRequest {
   prompt: string;
@@ -100,14 +103,15 @@ async function streamAnthropic(req: AIRequest, apiKey: string): Promise<Response
 }
 
 // ─── Google Gemini streaming ─────────────────────────────────
-async function streamGemini(req: AIRequest, apiKey: string): Promise<Response> {
+async function streamGemini(req: AIRequest, apiKey: string, maxOutputTokens: number): Promise<Response> {
   const userPrompt = `${SYSTEM_PROMPT}\n\n${buildPrompt(req)}`;
 
   const geminiReq = {
     contents: [{ parts: [{ text: userPrompt }] }],
-    generationConfig: { maxOutputTokens: 4096 },
+    generationConfig: { maxOutputTokens },
   };
 
+  // Key stays in the upstream URL only — never echoed to the client.
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=${apiKey}`;
 
   const res = await fetch(url, {
@@ -117,7 +121,6 @@ async function streamGemini(req: AIRequest, apiKey: string): Promise<Response> {
   });
 
   if (!res.ok) {
-    const err = await res.text();
     return Response.json({ error: `Gemini API error: ${res.status}` }, { status: 502 });
   }
 
@@ -172,7 +175,7 @@ async function streamGemini(req: AIRequest, apiKey: string): Promise<Response> {
 }
 
 // ─── Entry point ─────────────────────────────────────────────
-export const onRequestPost: PagesFunction<{ GEMINI_API_KEY: string }> = async (context) => {
+export const onRequestPost: PagesFunction<CloudEnv> = async (context) => {
   const req = await context.request.json() as AIRequest;
   const provider = context.request.headers.get('X-Provider') ?? 'gemini-free';
 
@@ -187,15 +190,26 @@ export const onRequestPost: PagesFunction<{ GEMINI_API_KEY: string }> = async (c
         return Response.json({ error: 'Missing Anthropic API key' }, { status: 401 });
       }
       return streamAnthropic(req, apiKey);
-    } else {
-      // Free Gemini — use server-side key
-      const geminiKey = context.env.GEMINI_API_KEY;
-      if (!geminiKey) {
-        return Response.json({ error: 'Gemini API key not configured on server' }, { status: 500 });
-      }
-      return streamGemini(req, geminiKey);
     }
-  } catch (error) {
+
+    // Shared server Gemini — requires signed-in session, D1 caps, token cap (Turnstile via middleware).
+    const gate = await requireSharedGeminiAccess(
+      context.request,
+      context.env,
+      'inline',
+      `${req.prompt}\n${req.blockContent || ''}\n${req.selectedContent || ''}`,
+    );
+    if (!gate.ok) return gate.response;
+
+    const geminiKey = context.env.GEMINI_API_KEY!;
+    const res = await streamGemini(req, geminiKey, maxOutputTokens(context.env));
+    if (res.headers.get('Content-Type')?.includes('text/event-stream')) {
+      const headers = new Headers(res.headers);
+      headers.set('X-Shared-Gemini-Remaining', String(gate.userRemaining));
+      return new Response(res.body, { status: res.status, headers });
+    }
+    return res;
+  } catch {
     return Response.json({ error: 'AI stream failed' }, { status: 500 });
   }
 };

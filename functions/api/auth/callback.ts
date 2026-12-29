@@ -3,7 +3,7 @@ import {
   OAUTH_STATE_COOKIE, SESSION_COOKIE, SESSION_TTL_SEC, clearCookieHeader, cookieHeader,
   isSecureRequest, parseCookies, signSession,
 } from '../../../client/src/lib/cloud/session';
-import { originOf, type CloudEnv, type UserRow } from '../../lib/env';
+import { originOf, sessionProHint, type CloudEnv, type UserRow } from '../../lib/env';
 
 function redirect(location: string, cookies: string[]): Response {
   const headers = new Headers({ Location: location, 'Cache-Control': 'no-store' });
@@ -53,7 +53,12 @@ export const onRequestGet: PagesFunction<CloudEnv> = async ({ request, env }) =>
 
   const now = new Date().toISOString();
   const email = profile.email.trim().toLowerCase();
-  const existing = await env.DB!.prepare('SELECT id, email, name, avatar_url, is_pro, created_at, updated_at FROM users WHERE email = ?')
+  const existing = await env.DB!.prepare(
+    `SELECT id, email, name, avatar_url, is_pro, created_at, updated_at,
+            dodo_customer_id, dodo_subscription_id, subscription_status,
+            early_access_until, early_access_claimed_at
+     FROM users WHERE email = ?`,
+  )
     .bind(email)
     .first<UserRow>();
 
@@ -69,15 +74,16 @@ export const onRequestGet: PagesFunction<CloudEnv> = async ({ request, env }) =>
     ).bind(userId, email, profile.name || null, profile.picture || null, now, now).run();
   }
 
-  // Cache only the paid DB flag in the cookie. Allowlist membership is re-checked
-  // on every request so removing an email from PRO_ALLOWLIST_EMAILS takes effect
-  // immediately — a stale pro:true from a former allowlist grant must not stick.
-  const paidPro = !!(existing?.is_pro);
+  // Cache paid / early-access entitlement. Allowlist membership is re-checked per request.
+  const rowForHint = existing ?? {
+    id: userId!, email, name: null, avatar_url: null, is_pro: 0,
+    created_at: now, updated_at: now, early_access_until: null, early_access_claimed_at: null,
+  };
   const session = await signSession(env.SESSION_SECRET!, {
     uid: userId!,
     email,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SEC,
-    pro: paidPro,
+    pro: sessionProHint(rowForHint),
   });
 
   return redirect(`${origin}/app?auth=ok`, [

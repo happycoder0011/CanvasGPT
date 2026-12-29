@@ -1,13 +1,14 @@
-/** Cloud Sync entitlement: paid Pro flag or an allowlisted email. Local canvases never consult this. */
+/** Cloud Sync entitlement: paid Pro flag, early access window, or an allowlisted email. */
 
-/** Only the owner gets free Cloud Sync by default. */
-export const DEFAULT_PRO_ALLOWLIST = [
-  'sheetalsinghssr@gmail.com',
-] as const;
+/**
+ * Empty on purpose: free-access emails must not ship in the client bundle.
+ * Pages Functions apply `SERVER_DEFAULT_PRO_ALLOWLIST` via `resolveProAllowlist`.
+ */
+export const DEFAULT_PRO_ALLOWLIST: readonly string[] = [];
 
 export function parseAllowlist(raw: string | undefined | null): string[] {
-  const source = (raw && raw.trim()) ? raw : DEFAULT_PRO_ALLOWLIST.join(',');
-  return source
+  if (!raw || !raw.trim()) return [...DEFAULT_PRO_ALLOWLIST];
+  return raw
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
@@ -17,8 +18,21 @@ export function isAllowlisted(email: string, rawAllowlist?: string | null): bool
   return parseAllowlist(rawAllowlist).includes(email.trim().toLowerCase());
 }
 
-export function hasCloudSync(opts: { email: string; isPro: boolean | number; allowlist?: string | null }): boolean {
+export function earlyAccessActive(until?: string | null, now = Date.now()): boolean {
+  if (!until) return false;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > now;
+}
+
+export function hasCloudSync(opts: {
+  email: string;
+  isPro: boolean | number;
+  allowlist?: string | null;
+  earlyAccessUntil?: string | null;
+  now?: number;
+}): boolean {
   if (opts.isPro === true || opts.isPro === 1) return true;
+  if (earlyAccessActive(opts.earlyAccessUntil, opts.now)) return true;
   return isAllowlisted(opts.email, opts.allowlist);
 }
 

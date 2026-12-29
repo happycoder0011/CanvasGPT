@@ -127,7 +127,10 @@ export function isAgentUnlocked(st: ProviderState & { offlineOk?: boolean }): bo
 }
 
 export function isProviderAuthError(e: unknown): e is LLMError {
-  return e instanceof LLMError && (e.status === 401 || e.status === 403);
+  if (!(e instanceof LLMError)) return false;
+  // Shared Gemini daily caps use 403 + user_cap/site_cap — not a bad key.
+  if (e.code === 'user_cap' || e.code === 'site_cap') return false;
+  return e.status === 401 || e.status === 403;
 }
 
 export function readOfflineOk(): boolean {
@@ -142,22 +145,59 @@ export function writeOfflineOk(ok: boolean): void {
   else localStorage.removeItem(OFFLINE_OK_STORAGE);
 }
 
-/** Which providers have a server-side key (booleans only, from GET /api/agent/status). Failures mean "none". */
-export async function fetchServerKeyStatus(fetchImpl: typeof fetch = (...a) => fetch(...a), base: string = AGENT_BASE): Promise<Record<string, boolean>> {
-  try {
-    const res = await fetchImpl(`${base}/status`, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return {};
-    const j = await res.json() as { providers?: Record<string, unknown> };
-    const out: Record<string, boolean> = {};
-    for (const [k, v] of Object.entries(j.providers ?? {})) if (isProviderId(k)) out[k] = v === true;
-    return out;
-  } catch { return {}; }
+export interface SharedGeminiStatus {
+  available: boolean;
+  requiresSignIn: boolean;
+  signedIn: boolean;
+  userRemaining: number | null;
+  userLimit: number;
 }
 
-let statusPromise: Promise<Record<string, boolean>> | null = null;
+export interface AgentStatusPayload {
+  providers: Record<string, boolean>;
+  sharedGemini: SharedGeminiStatus | null;
+}
+
+/** Which providers have a server-side key (booleans only, from GET /api/agent/status). Failures mean "none". */
+export async function fetchServerKeyStatus(fetchImpl: typeof fetch = (...a) => fetch(...a), base: string = AGENT_BASE): Promise<Record<string, boolean>> {
+  const full = await fetchAgentStatus(fetchImpl, base);
+  return full.providers;
+}
+
+export async function fetchAgentStatus(fetchImpl: typeof fetch = (...a) => fetch(...a), base: string = AGENT_BASE): Promise<AgentStatusPayload> {
+  try {
+    const res = await fetchImpl(`${base}/status`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (!res.ok) return { providers: {}, sharedGemini: null };
+    const j = await res.json() as {
+      providers?: Record<string, unknown>;
+      sharedGemini?: Partial<SharedGeminiStatus>;
+    };
+    const providers: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(j.providers ?? {})) if (isProviderId(k)) providers[k] = v === true;
+    const sg = j.sharedGemini;
+    const sharedGemini: SharedGeminiStatus | null = sg
+      ? {
+          available: !!sg.available,
+          requiresSignIn: sg.requiresSignIn !== false,
+          signedIn: !!sg.signedIn,
+          userRemaining: typeof sg.userRemaining === 'number' ? sg.userRemaining : null,
+          userLimit: typeof sg.userLimit === 'number' ? sg.userLimit : 0,
+        }
+      : null;
+    return { providers, sharedGemini };
+  } catch {
+    return { providers: {}, sharedGemini: null };
+  }
+}
+
+let statusPromise: Promise<AgentStatusPayload> | null = null;
 /** Probed once per page load and cached. */
 export function getServerKeyStatus(fetchImpl?: typeof fetch): Promise<Record<string, boolean>> {
-  if (!statusPromise) statusPromise = fetchServerKeyStatus(fetchImpl);
+  if (!statusPromise) statusPromise = fetchAgentStatus(fetchImpl);
+  return statusPromise.then((s) => s.providers);
+}
+export function getAgentStatus(fetchImpl?: typeof fetch): Promise<AgentStatusPayload> {
+  if (!statusPromise) statusPromise = fetchAgentStatus(fetchImpl);
   return statusPromise;
 }
 export function resetServerKeyStatus(): void { statusPromise = null; }

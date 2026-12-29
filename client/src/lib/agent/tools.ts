@@ -3,6 +3,7 @@ import { DEFAULT_BLOCK_SIZES, useCanvasStore } from '@/stores/canvas.store';
 import { KIND_META, NOTE_KINDS, RELATIONS, isNoteKind, isRelation } from '@/lib/notes/kinds';
 import { deriveTitle, parseChapterMarker } from '@/lib/notes/heuristics';
 import { findDuplicate, lexicalMatches, similarity } from '@/lib/notes/merge';
+import { getTemplate, kindLabelFor, rootLabelFor, sectionLabelFor, type TemplateDef } from '@/lib/templates';
 import { mergeSource } from './distill';
 import { placeChild } from '@/lib/layout';
 import { staggerPosition, viewportCenter } from '@/lib/geometry';
@@ -68,11 +69,17 @@ const KIND_ALIASES: Record<string, NoteKind> = {
   character: 'person', people: 'person', author: 'person', figure: 'person',
   plot: 'event', plotpoint: 'event', 'plot-point': 'event', scene: 'event',
   term: 'definition', def: 'definition', glossary: 'definition',
-  opinion: 'reflection', thought: 'reflection', note: 'reflection', comment: 'reflection',
+  opinion: 'reflection', thought: 'reflection', comment: 'reflection',
   action: 'takeaway', actionitem: 'takeaway', 'action-item': 'takeaway', lesson: 'takeaway', todo: 'takeaway',
-  section: 'chapter', part: 'chapter', marker: 'chapter',
+  part: 'chapter', marker: 'chapter',
   citation: 'quote', highlight: 'quote', excerpt: 'quote',
   'chapter-summary': 'summary', takeaways: 'summary', recap: 'summary',
+  paper: 'source', study: 'source', article: 'source', reference: 'source',
+  result: 'finding', outcome: 'finding', results: 'finding',
+  methodology: 'method', approach: 'method', protocol: 'method',
+  'future-work': 'future', nextsteps: 'future', 'next-steps': 'future',
+  theme: 'topic', area: 'topic',
+  group: 'section',
 };
 
 export function normaliseKind(v: string): string {
@@ -193,7 +200,10 @@ export function resolveRef(refStr: string, blocks: Record<string, Block>): strin
   if (byTitle.length >= 1) return byTitle[0]!.id;
   const marker = parseChapterMarker(r);
   if (marker) {
-    const ch = all.find((b) => b.meta.kind === 'chapter' && b.meta.chapterKey === marker.marker.key);
+    const ch = all.find((b) => {
+      const k = b.meta.kind as NoteKind | undefined;
+      return (k === 'chapter' || k === 'section' || k === 'topic') && b.meta.chapterKey === marker.marker.key;
+    });
     if (ch) return ch.id;
   }
   return null;
@@ -235,23 +245,50 @@ const notFound = (what: string, refStr: string): ToolResult => ({
   ok: false, error: `${what} "${refStr}" not found`, hint: 'call get_canvas_state or find_nodes to get valid ids',
 });
 
-function label(b: Block | undefined): string {
+function tmplOf(ctx: ToolContext): TemplateDef {
+  return getTemplate(ctx.store.getState().book.templateId);
+}
+
+function isStructuralSection(kind: NoteKind | undefined, tmpl: TemplateDef): boolean {
+  if (!kind) return false;
+  return kind === tmpl.sectionKind || kind === 'chapter' || kind === 'section'
+    || (tmpl.id === 'research' && kind === 'topic');
+}
+
+function isStructuralRoot(kind: NoteKind | undefined, tmpl: TemplateDef): boolean {
+  if (!kind) return false;
+  // When root and section share a kind (research: topic), prefer section handling once a root exists.
+  if (kind === tmpl.rootKind && tmpl.rootKind === tmpl.sectionKind) return true;
+  return kind === tmpl.rootKind || kind === 'book';
+}
+
+function label(b: Block | undefined, book?: { templateId?: string; labels?: Record<string, string> }): string {
   if (!b) return '?';
   const k = b.meta.kind as NoteKind | undefined;
   const t = nodeTitle(b);
   const short = t.length > 28 ? `${t.slice(0, 27)}…` : t;
-  if (k === 'chapter') return short;
-  return k ? `${KIND_META[k].label} "${short}"` : `${b.type} "${short}"`;
+  if (k === 'chapter' || k === 'section' || k === 'topic') return short;
+  if (k) {
+    const name = book ? kindLabelFor(book as never, k) : (KIND_META[k]?.label ?? k);
+    return `${name} "${short}"`;
+  }
+  return `${b.type} "${short}"`;
 }
 
-function ensureRoot(ctx: ToolContext, title = 'Reading notes', placeholder = true): string {
+function ensureRoot(ctx: ToolContext, title?: string, placeholder = true): string {
   const s = ctx.store.getState();
   if (s.book.rootId && s.blocks[s.book.rootId]) return s.book.rootId;
+  const tmpl = tmplOf(ctx);
+  const rootTitle = title?.trim() || s.book.canvasTitle || s.book.title || rootLabelFor(s.book);
+  const rootKind = tmpl.rootKind;
+  const size = KIND_META[rootKind]?.size ?? KIND_META.book.size;
   const screen = ctx.screen ?? { width: 1280, height: 800 };
-  const size = KIND_META.book.size;
   const c = viewportCenter(s.viewport, screen, size);
   const pos = staggerPosition({ x: c.x - 360, y: c.y - 120 }, Object.values(s.blocks).map((b) => b.position));
-  const id = s.addBlock('text', pos, `# ${title}`, { size: { ...size }, meta: { kind: 'book', title, placeholder } });
+  const id = s.addBlock('text', pos, `# ${rootTitle}`, {
+    size: { ...size },
+    meta: { kind: rootKind, title: rootTitle, placeholder },
+  });
   ctx.store.getState().setBook({ rootId: id });
   ctx.effects.created.push(id);
   return id;
@@ -275,13 +312,21 @@ function placeUnder(ctx: ToolContext, parentId: string | null, size: { width: nu
   return staggerPosition(viewportCenter(s.viewport, screen, size), Object.values(s.blocks).map((b) => b.position));
 }
 
+function sectionKinds(tmpl: TemplateDef): NoteKind[] {
+  const kinds = new Set<NoteKind>([tmpl.sectionKind, 'chapter', 'section']);
+  if (tmpl.id === 'research') kinds.add('topic');
+  return [...kinds];
+}
+
 export function findOrCreateChapter(ctx: ToolContext, chapterRef: string, title?: string): { id: string; created: boolean } {
   const s = ctx.store.getState();
+  const tmpl = tmplOf(ctx);
+  const skinds = sectionKinds(tmpl);
   const existing = resolveRef(chapterRef, s.blocks);
-  if (existing && s.blocks[existing]?.meta.kind === 'chapter') return { id: existing, created: false };
-  const marker = parseChapterMarker(chapterRef) ?? parseChapterMarker(`ch ${chapterRef}`);
-  const key = marker?.marker.key ?? chapterRef.toLowerCase().replace(/\s+/g, '-');
-  const byKey = Object.values(s.blocks).find((b) => b.meta.kind === 'chapter' && b.meta.chapterKey === key);
+  if (existing && skinds.includes(s.blocks[existing]?.meta.kind as NoteKind)) return { id: existing, created: false };
+  const marker = parseChapterMarker(chapterRef, tmpl.id) ?? parseChapterMarker(`ch ${chapterRef}`, tmpl.id);
+  const key = marker?.marker.key ?? chapterRef.toLowerCase().replace(/\s+/g, '-').slice(0, 40);
+  const byKey = Object.values(s.blocks).find((b) => skinds.includes(b.meta.kind as NoteKind) && b.meta.chapterKey === key);
   if (byKey) {
     if (title && !byKey.meta.chapterTitle) {
       s.updateBlock(byKey.id, { meta: { ...byKey.meta, chapterTitle: title, title: `${byKey.meta.title} · ${title}` }, content: `## ${byKey.meta.title} · ${title}` });
@@ -289,13 +334,23 @@ export function findOrCreateChapter(ctx: ToolContext, chapterRef: string, title?
     return { id: byKey.id, created: false };
   }
   const root = ensureRoot(ctx);
+  // Avoid treating the root itself as a section when rootKind === sectionKind.
+  if (root && key === 'root') return { id: root, created: false };
   const base = marker?.marker.label ?? chapterRef;
   const t = title || marker?.rest || '';
   const fullTitle = t ? `${base} · ${t}` : base;
-  const size = KIND_META.chapter.size;
+  const sectionKind = tmpl.sectionKind;
+  const size = KIND_META[sectionKind]?.size ?? KIND_META.chapter.size;
   const pos = placeUnder(ctx, root, size);
   const id = ctx.store.getState().addBlock('text', pos, `## ${fullTitle}`, {
-    size: { ...size }, meta: { kind: 'chapter', title: fullTitle, chapterKey: key, chapterTitle: t || undefined, order: chapterOrder(key) },
+    size: { ...size },
+    meta: {
+      kind: sectionKind,
+      title: fullTitle,
+      chapterKey: key,
+      chapterTitle: t || undefined,
+      order: chapterOrder(key),
+    },
   });
   ctx.store.getState().addConnection(root, id, { relation: 'contains', select: false });
   ctx.effects.created.push(id);
@@ -326,28 +381,46 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
   }),
 
   create_block: (a, ctx) => {
-    const kind: NoteKind | undefined = a.kind ?? (a.type ? undefined : 'idea');
-    if (kind === 'book') {
+    const tmpl = tmplOf(ctx);
+    const defaultLeaf = tmpl.defaultLeafKind;
+    const kind: NoteKind | undefined = a.kind ?? (a.type ? undefined : defaultLeaf);
+    const sharedRootSection = tmpl.rootKind === tmpl.sectionKind;
+    // Notes uses rootKind === defaultLeafKind ('note'); research shares root/section ('topic').
+    // Only treat dedicated structural roots (or explicit kind=book) as canvas-root creates.
+    const distinctRoot = tmpl.rootKind !== tmpl.defaultLeafKind && !sharedRootSection;
+
+    // Explicit book / unique root kinds rename or create the canvas root.
+    const isRootCreate = kind === 'book' || (kind === tmpl.rootKind && distinctRoot);
+    if (isRootCreate && kind) {
       const s = ctx.store.getState();
       const title = a.title || deriveTitle(a.content);
       const root = s.book.rootId ? s.blocks[s.book.rootId] : undefined;
       if (root) {
-        s.updateBlock(root.id, { content: `# ${title}${a.content !== title ? `\n\n${a.content}` : ''}`, meta: { ...root.meta, title, placeholder: false } });
+        s.updateBlock(root.id, {
+          content: `# ${title}${a.content !== title ? `\n\n${a.content}` : ''}`,
+          meta: { ...root.meta, kind: tmpl.rootKind, title, placeholder: false },
+        });
         ctx.effects.updated.push(root.id);
-        ctx.effects.log.push(`Book → "${title}"`);
-        return { ok: true, id: shortId(root.id), merged: true, note: 'there is one book root; it was renamed' };
+        ctx.effects.log.push(`${rootLabelFor(s.book)} → "${title}"`);
+        return { ok: true, id: shortId(root.id), merged: true, note: 'there is one root; it was renamed' };
       }
       const id = ensureRoot(ctx, title, false);
       const body = a.content.startsWith(title) ? a.content.slice(title.length).trim() : a.content.trim();
       if (body) ctx.store.getState().updateBlock(id, { content: `# ${title}\n\n${body}` });
-      ctx.effects.log.push(`Started book "${title}"`);
+      ctx.effects.log.push(`Started ${rootLabelFor(ctx.store.getState().book)} "${title}"`);
       return { ok: true, id: shortId(id) };
     }
-    if (kind === 'chapter') {
-      const m = parseChapterMarker(a.content) ?? (a.title ? parseChapterMarker(a.title) : null);
-      const { id, created } = m ? findOrCreateChapter(ctx, a.content, m.rest || undefined) : findOrCreateChapter(ctx, a.title || a.content);
+
+    if (kind && isStructuralSection(kind, tmpl)) {
+      const m = parseChapterMarker(a.content, tmpl.id) ?? (a.title ? parseChapterMarker(a.title, tmpl.id) : null);
+      const { id, created } = m
+        ? findOrCreateChapter(ctx, a.content, m.rest || undefined)
+        : findOrCreateChapter(ctx, a.title || a.content);
       ctx.store.getState().setBook({ currentChapterId: id });
-      ctx.effects.log.push(created ? `New ${label(ctx.store.getState().blocks[id])}` : `Now in ${label(ctx.store.getState().blocks[id])}`);
+      const b = ctx.store.getState().blocks[id];
+      ctx.effects.log.push(created
+        ? `New ${sectionLabelFor(ctx.store.getState().book)} ${label(b, ctx.store.getState().book)}`
+        : `Now in ${label(b, ctx.store.getState().book)}`);
       return { ok: true, id: shortId(id), merged: !created };
     }
 
@@ -362,7 +435,7 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
         if (!already) s.updateBlock(b.id, { content: `${b.content}\n\n${a.content}`, source });
         else if (source && source !== b.source) s.updateBlock(b.id, { source });
         ctx.effects.updated.push(b.id);
-        ctx.effects.log.push(`Merged into ${label(b)}`);
+        ctx.effects.log.push(`Merged into ${label(b, s.book)}`);
         return { ok: true, id: shortId(b.id), merged: true, note: `near-duplicate of existing ${kind} (score ${dup.score}); appended instead` };
       }
     }
@@ -371,7 +444,7 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
     const warnings: string[] = [];
     if (a.parentId) {
       parentId = resolveRef(a.parentId, s.blocks);
-      if (!parentId) warnings.push(`parentId "${a.parentId}" not found; used the current chapter`);
+      if (!parentId) warnings.push(`parentId "${a.parentId}" not found; used the current ${sectionLabelFor(s.book).toLowerCase()}`);
     }
     if (!parentId && kind) {
       parentId = s.book.currentChapterId && s.blocks[s.book.currentChapterId] ? s.book.currentChapterId : ensureRoot(ctx);
@@ -382,7 +455,9 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
     const size = kind ? KIND_META[kind].size : DEFAULT_BLOCK_SIZES[type];
     const pos = placeUnder(ctx, parentId, size);
     const parentKind = parent?.meta.kind as NoteKind | undefined;
-    const chapterId = parentKind === 'chapter' ? parent!.id : (parent?.meta.chapterId as string | undefined) ?? s.book.currentChapterId ?? undefined;
+    const chapterId = isStructuralSection(parentKind, tmpl)
+      ? parent!.id
+      : (parent?.meta.chapterId as string | undefined) ?? s.book.currentChapterId ?? undefined;
     const title = a.title || (kind ? deriveTitle(a.content) : undefined);
     const meta: Record<string, unknown> = { source: 'agent' };
     if (kind) meta.kind = kind;
@@ -394,13 +469,14 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
     ctx.effects.created.push(id);
     let relation: Relation | undefined;
     if (parent) {
-      const structural = parentKind === 'book' || parentKind === 'chapter';
+      const structural = isStructuralRoot(parentKind, tmpl) || isStructuralSection(parentKind, tmpl)
+        || parentKind === 'book' || parentKind === 'chapter';
       relation = a.relation ?? (structural ? 'contains' : (kind && KIND_RELATION[kind]) || 'relates-to');
       ctx.store.getState().addConnection(parent.id, id, { relation, select: false });
       ctx.effects.links.push({ from: parent.id, to: id, relation });
     }
-    const where = parent ? ` → ${label(parent)}` : '';
-    ctx.effects.log.push(`Added ${label(ctx.store.getState().blocks[id])}${where}`);
+    const where = parent ? ` → ${label(parent, s.book)}` : '';
+    ctx.effects.log.push(`Added ${label(ctx.store.getState().blocks[id], s.book)}${where}`);
     const res: ToolResult = { ok: true, id: shortId(id), parentId: parent ? shortId(parent.id) : null, relation: relation ?? null };
     if (warnings.length) res.warnings = warnings;
     return res;
@@ -489,25 +565,32 @@ const HANDLERS: { [N in ToolName]: Handler<N> } = {
     const { id, created } = findOrCreateChapter(ctx, a.chapter, a.title);
     ctx.store.getState().setBook({ currentChapterId: id });
     const b = ctx.store.getState().blocks[id];
-    ctx.effects.log.push(created ? `New ${label(b)}` : `Now in ${label(b)}`);
+    const book = ctx.store.getState().book;
+    ctx.effects.log.push(created
+      ? `New ${sectionLabelFor(book)} ${label(b, book)}`
+      : `Now in ${label(b, book)}`);
     return { ok: true, id: shortId(id), created };
   },
 
   upsert_summary: (a, ctx) => {
     const s = ctx.store.getState();
+    const tmpl = tmplOf(ctx);
     let target: string;
     if (a.scope === 'book') {
       target = ensureRoot(ctx);
     } else {
       const refStr = a.chapterId ?? s.book.currentChapterId ?? '';
       const ch = refStr ? resolveRef(refStr, s.blocks) : null;
-      if (!ch || s.blocks[ch]?.meta.kind !== 'chapter') return notFound('chapterId', refStr || '(none)');
+      const kind = ch ? (s.blocks[ch]?.meta.kind as NoteKind | undefined) : undefined;
+      if (!ch || !isStructuralSection(kind, tmpl)) return notFound('chapterId', refStr || '(none)');
       target = ch;
     }
     const summaryOf = a.scope === 'book' ? 'book' : target;
     const st = ctx.store.getState();
     const existing = Object.values(st.blocks).find((b) => b.meta.kind === 'summary' && b.meta.summaryOf === summaryOf);
-    const title = a.title || (a.scope === 'book' ? 'Book summary & takeaways' : `${nodeTitle(st.blocks[target]!)} — summary`);
+    const title = a.title || (a.scope === 'book'
+      ? `${rootLabelFor(st.book)} summary`
+      : `${nodeTitle(st.blocks[target]!)} — summary`);
     if (existing) {
       st.updateBlock(existing.id, { content: a.content, meta: { ...existing.meta, title } });
       ctx.effects.updated.push(existing.id);

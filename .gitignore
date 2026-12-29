@@ -7,3 +7,7 @@ dist
 *.tsbuildinfo
 .wrangler
 .netlify
+
+# Parallel agent worktrees (local only)
+CanvasGPT-inputbar/
+CanvasGPT-tooltips/

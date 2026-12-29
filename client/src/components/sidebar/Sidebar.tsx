@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, ChevronRight, Download, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, PanelLeftClose, PanelLeftOpen,
   Pencil, Sparkles, Trash2, Upload, MessageSquare, ExternalLink,
@@ -9,6 +9,11 @@ import { childrenOf, canvasesIn, type WsNode } from '@/lib/workspace/tree';
 import { beginImport, exportWorkspace } from '@/lib/io/importExport';
 import { cn } from '@/lib/utils';
 import { NodeBadge } from './NodeBadge';
+import { useDialogEscape } from '@/hooks/useDialogEscape';
+import { TemplatePicker } from '@/components/templates/TemplatePicker';
+import { getTemplate, type TemplateId } from '@/lib/templates';
+import { EMPTY_BOOK } from '@/stores/canvas.store';
+import { CloseButton } from '@/components/ui/CloseButton';
 
 const DND_TYPE = 'application/x-canvasgpt-node';
 
@@ -25,13 +30,14 @@ export function Sidebar() {
     return (
       <div className="absolute top-4 left-4 z-40 flex items-center gap-2">
         <button
+          type="button"
           data-testid="sidebar-toggle"
           aria-label="Open canvases sidebar"
           title="Canvases"
           onClick={() => setOpen(true)}
-          className="w-9 h-9 rounded-xl bg-canvas-surface border border-canvas-border text-canvas-muted hover:text-canvas-text flex items-center justify-center shadow-lg"
+          className="btn btn-secondary w-9 h-9 p-0 rounded-xl shadow-lg text-canvas-muted"
         >
-          <PanelLeftOpen className="w-4 h-4" />
+          <PanelLeftOpen className="w-4 h-4" aria-hidden />
         </button>
         <span data-testid="current-canvas-name" className="text-xs text-canvas-muted max-w-[180px] truncate select-none max-sm:hidden">{activeName}</span>
       </div>
@@ -47,12 +53,34 @@ function SidebarPanel({ close }: { close: () => void }) {
   const [confirm, setConfirm] = useState<WsNode | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dropRoot, setDropRoot] = useState(false);
+  const [createParent, setCreateParent] = useState<string | null | false>(false);
+  const [createTemplate, setCreateTemplate] = useState<TemplateId>('book');
+  const [createTitle, setCreateTitle] = useState('');
   const importRef = useRef<HTMLInputElement>(null);
   const toast = useUIStore.getState().toast;
 
-  const newCanvas = async (parentId: string | null = null) => {
-    const id = await ws().createCanvas(parentId);
-    setRenamingId(id);
+  const newCanvas = (parentId: string | null = null) => {
+    setCreateTemplate('book');
+    setCreateTitle('');
+    setCreateParent(parentId);
+  };
+
+  const confirmCreate = async () => {
+    if (createParent === false) return;
+    try {
+      const tmpl = getTemplate(createTemplate);
+      const name = createTitle.trim() || tmpl.name;
+      const id = await ws().createCanvas(createParent, name, {
+        data: {
+          book: { ...EMPTY_BOOK, templateId: createTemplate, canvasTitle: name },
+        },
+      });
+      setCreateParent(false);
+      setRenamingId(id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Could not create canvas';
+      toast(msg, 'info');
+    }
   };
   const newFolder = async (parentId: string | null = null) => {
     const id = await ws().createFolder(parentId);
@@ -74,8 +102,8 @@ function SidebarPanel({ close }: { close: () => void }) {
           </div>
           <span className="text-canvas-text text-sm font-semibold tracking-tight">CanvasGPT</span>
         </div>
-        <button aria-label="Collapse sidebar" data-testid="sidebar-close" onClick={close} className="p-1.5 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30">
-          <PanelLeftClose className="w-4 h-4" />
+        <button type="button" aria-label="Collapse sidebar" data-testid="sidebar-close" onClick={close} className="btn-close">
+          <PanelLeftClose className="w-4 h-4" aria-hidden />
         </button>
       </div>
 
@@ -132,13 +160,54 @@ function SidebarPanel({ close }: { close: () => void }) {
       </div>
 
       {confirm && <ConfirmDelete node={confirm} close={() => setConfirm(null)} />}
+      {createParent !== false && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"
+          data-testid="create-canvas-dialog"
+          onClick={() => setCreateParent(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="New canvas"
+            className="w-[min(420px,100%)] rounded-2xl border border-canvas-border bg-canvas-surface p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-canvas-text">New canvas</h2>
+                <p className="mt-1 text-xs text-canvas-muted">Pick a template. You can rename labels later in Settings.</p>
+              </div>
+              <CloseButton onClick={() => setCreateParent(false)} label="Cancel new canvas" />
+            </div>
+            <TemplatePicker value={createTemplate} onChange={setCreateTemplate} compact />
+            <div>
+              <label className="text-xs text-canvas-muted" htmlFor="new-canvas-title">Title</label>
+              <input
+                id="new-canvas-title"
+                data-testid="new-canvas-title"
+                className="mt-1 w-full rounded-md border border-canvas-border bg-canvas-bg px-2 py-1.5 text-sm"
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                placeholder={getTemplate(createTemplate).name}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn btn-quiet text-xs" onClick={() => setCreateParent(false)}>Cancel</button>
+              <button type="button" data-testid="confirm-create-canvas" className="btn btn-primary text-xs" onClick={() => void confirmCreate()}>
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }
 
 function IconBtn({ label, onClick, children, testId }: { label: string; onClick: () => void; children: React.ReactNode; testId?: string }) {
   return (
-    <button aria-label={label} title={label} data-testid={testId} onClick={onClick} className="p-1.5 rounded-lg text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/30">
+    <button type="button" aria-label={label} title={label} data-testid={testId} onClick={onClick} className="btn-icon p-1.5">
       {children}
     </button>
   );
@@ -240,7 +309,17 @@ function TreeRow({ node, depth, collapsed, toggle, renamingId, setRenamingId, on
 }
 
 function RowBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return <button aria-label={label} title={label} onClick={onClick} className="p-1 rounded text-canvas-muted hover:text-canvas-text hover:bg-canvas-border/40">{children}</button>;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn('btn-icon p-1', label === 'Delete' && 'text-red-700 hover:text-red-800 hover:bg-red-500/10')}
+    >
+      {children}
+    </button>
+  );
 }
 
 function RenameInput({ node, done }: { node: WsNode; done: () => void }) {
@@ -276,19 +355,22 @@ function RenameInput({ node, done }: { node: WsNode; done: () => void }) {
 function ConfirmDelete({ node, close }: { node: WsNode; close: () => void }) {
   const index = useWorkspaceStore((s) => s.index);
   const n = node.type === 'folder' ? canvasesIn(index, node.id).length : 1;
+  const onClose = useCallback(() => close(), [close]);
+  useDialogEscape(true, onClose);
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50" onClick={close}>
-      <div role="alertdialog" aria-label="Confirm delete" data-testid="confirm-delete" className="w-[340px] bg-canvas-surface border border-canvas-border rounded-2xl p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div role="alertdialog" aria-modal="true" aria-label="Confirm delete" data-testid="confirm-delete" className="w-[min(340px,100%)] bg-canvas-surface border border-canvas-border rounded-2xl p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-sm font-semibold text-canvas-text">Delete “{node.name}”?</h2>
         <p className="text-xs text-canvas-muted">
           {node.type === 'folder' ? `This deletes the folder and ${n} canvas${n === 1 ? '' : 'es'} inside it.` : 'This deletes the canvas and everything on it.'} This can’t be undone; export first to keep a copy.
         </p>
         <div className="flex justify-end gap-2">
-          <button autoFocus onClick={close} className="px-3 py-1.5 rounded-lg text-xs text-canvas-muted hover:text-canvas-text">Cancel</button>
+          <button type="button" autoFocus onClick={onClose} className="btn btn-quiet text-xs">Cancel</button>
           <button
+            type="button"
             data-testid="confirm-delete-btn"
-            onClick={async () => { close(); await useWorkspaceStore.getState().remove(node.id); useUIStore.getState().toast(`Deleted “${node.name}”`); }}
-            className="px-3 py-1.5 rounded-lg text-xs bg-red-500/80 hover:bg-red-500 text-white"
+            onClick={async () => { onClose(); await useWorkspaceStore.getState().remove(node.id); useUIStore.getState().toast(`Deleted “${node.name}”`); }}
+            className="btn btn-danger text-xs"
           >
             Delete
           </button>

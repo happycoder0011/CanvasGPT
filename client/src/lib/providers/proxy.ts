@@ -17,11 +17,21 @@ export interface ProxyEnv {
   ANTHROPIC_API_KEY?: string;
   GEMINI_API_KEY?: string;
   /**
-   * GEMINI_API_KEY is also the shared free-tier key for inline AI. The map agent only uses it
-   * when this is "1" or "true", so a public site doesn't hand out its quota by default.
+   * Shared GEMINI_API_KEY for the map agent. Default: enabled when GEMINI_API_KEY is set.
+   * Set to "0" or "false" to disable agent use of the shared key (inline AI still uses it).
+   * Explicit "1"/"true" also enables.
    */
   AGENT_ALLOW_SHARED_GEMINI?: string;
   [k: string]: string | undefined;
+}
+
+/** Shared Gemini for the map agent when the server key exists (unless explicitly denied). */
+export function sharedGeminiAllowed(env: ProxyEnv): boolean {
+  if (!(env.GEMINI_API_KEY || '').trim()) return false;
+  const flag = (env.AGENT_ALLOW_SHARED_GEMINI ?? '').trim();
+  if (!flag) return true;
+  if (/^(0|false|no|off)$/i.test(flag)) return false;
+  return /^(1|true|yes|on)$/i.test(flag);
 }
 
 export interface HeaderBag { get(name: string): string | null }
@@ -43,8 +53,16 @@ const MAX_BODY_CHARS = 2_000_000;
 export function serverKeyFor(provider: ProviderId, env: ProxyEnv): string | undefined {
   const info = getProvider(provider);
   if (!info.envKey) return undefined;
-  if (provider === 'gemini' && !/^(1|true)$/i.test((env.AGENT_ALLOW_SHARED_GEMINI ?? '').trim())) return undefined;
+  if (provider === 'gemini' && !sharedGeminiAllowed(env)) return undefined;
   return (env[info.envKey] ?? '').trim() || undefined;
+}
+
+/** True when the request would spend the server GEMINI_API_KEY (no browser key). */
+export function usesSharedGeminiKey(provider: ProviderId, headers: HeaderBag, env: ProxyEnv): boolean {
+  if (provider !== 'gemini') return false;
+  if (!sharedGeminiAllowed(env)) return false;
+  const header = (headers.get('X-API-Key') ?? '').trim();
+  return !header;
 }
 
 export function serverKeyStatus(env: ProxyEnv): Record<string, boolean> {

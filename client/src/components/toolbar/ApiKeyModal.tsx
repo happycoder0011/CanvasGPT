@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { inlineClaudeKey, useSettingsStore, type AIProvider } from '@/stores/settings.store';
 import { DICTATION_LANGS, pickVoiceModel, type VoiceQuality } from '@/lib/speech/models';
-import { Key, X, Eye, EyeOff, Check, Zap, Crown } from 'lucide-react';
+import { Key, Eye, EyeOff, Check, Zap, Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AgentProviderSettings } from './AgentProviderSettings';
+import { TemplateSettings } from '@/components/templates/TemplateSettings';
+import { CloseButton } from '@/components/ui/CloseButton';
+import { useDialogEscape } from '@/hooks/useDialogEscape';
 
 export function ApiKeyModal() {
   const showSettings = useSettingsStore((s) => s.showSettings);
@@ -18,6 +21,8 @@ export function ApiKeyModal() {
   const [draft, setDraft] = useState('');
   const [showKey, setShowKey] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const close = useCallback(() => setShowSettings(false), [setShowSettings]);
+  useDialogEscape(showSettings, close);
 
   useEffect(() => {
     if (showSettings) {
@@ -31,7 +36,7 @@ export function ApiKeyModal() {
     e.preventDefault();
     if (draft.trim()) {
       setApiKey(draft.trim());
-      setShowSettings(false);
+      close();
     }
   };
 
@@ -60,40 +65,33 @@ export function ApiKeyModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
-      onClick={() => setShowSettings(false)}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+      onClick={close}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="w-[440px] max-h-[92vh] overflow-y-auto bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl"
+        className="w-[min(440px,100%)] max-h-[92vh] overflow-y-auto bg-canvas-surface border border-canvas-border rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === 'Escape' && setShowSettings(false)}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-canvas-line">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-canvas-line">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-canvas-accent/20 flex items-center justify-center shrink-0">
               <Key className="w-4 h-4 text-canvas-accent" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-canvas-text">AI Settings</h2>
               <p className="text-xs text-canvas-muted">Your provider and key for the map agent and inline AI</p>
             </div>
           </div>
-          <button aria-label="Close settings"
-            type="button"
-            data-testid="settings-close"
-            onClick={() => setShowSettings(false)}
-            className="p-1.5 rounded-lg hover:bg-canvas-border/30 text-canvas-muted hover:text-canvas-text transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <CloseButton onClick={close} label="Close settings" testId="settings-close" />
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Map agent first: it is the main AI feature and the one the input bar is gated on. */}
+          <TemplateSettings />
+          {/* Map agent: the main AI feature and the one the input bar is gated on. */}
           <AgentProviderSettings />
 
           <section data-testid="inline-ai-settings" aria-labelledby="inline-ai-title" className="space-y-3 pt-3 border-t border-canvas-border/30">
@@ -124,7 +122,7 @@ export function ApiKeyModal() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className={cn('text-xs font-medium', provider === id ? 'text-canvas-text' : 'text-canvas-muted')}>{label}</span>
-                    <span className={cn('text-xs font-bold px-1.5 py-0.5 rounded', badgeColor)}>{badge}</span>
+                    <span className={cn('badge', badgeColor)}>{badge}</span>
                   </div>
                   <p className="text-xs text-canvas-muted mt-0.5">{desc}</p>
                 </div>
@@ -154,7 +152,7 @@ export function ApiKeyModal() {
                   <button
                     type="button"
                     onClick={clearApiKey}
-                    className="text-xs text-red-700 hover:text-red-700 transition-colors"
+                    className="btn btn-danger-quiet text-xs px-2 py-1"
                   >
                     Remove
                   </button>
@@ -177,10 +175,11 @@ export function ApiKeyModal() {
                   />
                   <button
                     type="button"
+                    aria-label={showKey ? 'Hide API key' : 'Show API key'}
                     onClick={() => setShowKey(!showKey)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-canvas-muted hover:text-canvas-text transition-colors"
+                    className="btn-icon absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5"
                   >
-                    {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showKey ? <EyeOff className="w-3.5 h-3.5" aria-hidden /> : <Eye className="w-3.5 h-3.5" aria-hidden />}
                   </button>
                 </div>
               </div>
@@ -193,7 +192,7 @@ export function ApiKeyModal() {
               <button
                 type="submit"
                 disabled={!draft.trim() || draft.trim() === apiKey}
-                className="w-full py-2.5 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                className="btn btn-primary w-full text-xs"
               >
                 Save Key
               </button>
@@ -209,8 +208,8 @@ export function ApiKeyModal() {
               </p>
               <button
                 type="button"
-                onClick={() => setShowSettings(false)}
-                className="w-full mt-3 py-2.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-medium hover:bg-emerald-200 transition-colors"
+                onClick={close}
+                className="btn btn-secondary w-full mt-3 text-xs border-emerald-700/40 bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
               >
                 Ready to go!
               </button>
@@ -256,7 +255,7 @@ function VoiceSettings() {
     <div data-testid="voice-settings" className="space-y-2.5 pt-3 border-t border-canvas-border/30">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-canvas-text">Voice</span>
-        <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-canvas-border/30 text-canvas-muted">
+        <span className="badge bg-canvas-border/30 text-canvas-muted">
           {model.label} · ~{model.approxMB} MB
         </span>
       </div>
@@ -343,7 +342,7 @@ function VoiceSettings() {
           </div>
           <button
             type="button"
-            className="w-full py-2 rounded-lg bg-canvas-accent text-white text-xs font-medium hover:bg-canvas-accent/90"
+            className="btn btn-primary w-full text-xs"
             onClick={() => {
               if (openai.trim()) { setProviderKey('openai', openai.trim()); setOpenai(''); }
               if (groq.trim()) { setProviderKey('groq', groq.trim()); setGroq(''); }

@@ -24,6 +24,9 @@ interface UIState {
   /** blockId → expiry timestamp for the "just added" pulse. */
   highlights: Record<string, number>;
   agentBusy: boolean;
+  /** When true, hide the real agent input (e.g. onboarding demo uses a fake bar in the same place). */
+  hideAgentInput: boolean;
+  setHideAgentInput: (hide: boolean) => void;
   /** Last time the user touched the canvas directly (ms); the agent avoids panning shortly after. */
   lastUserInteraction: number;
   pendingImport: PendingImport | null;
@@ -72,6 +75,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   toasts: [],
   highlights: {},
   agentBusy: false,
+  hideAgentInput: false,
+  setHideAgentInput: (hide) => set({ hideAgentInput: hide }),
   lastUserInteraction: 0,
   pendingImport: null,
   switcherOpen: false,

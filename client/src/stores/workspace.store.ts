@@ -9,6 +9,7 @@ import {
   deleteCanvasRecord, idbKV, loadCanvasRecord, loadWorkspace, pruneExpired, saveCanvasRecord, saveIndex, type KV,
 } from '@/lib/workspace/storage';
 import { deleteRemoteCanvas } from '@/lib/cloud/api';
+import { assertCanCreateCanvas } from '@/lib/cloud/canvasGate';
 
 export const SAVE_DEBOUNCE_MS = 400;
 /** A viewport/selection-only change (panning, zooming, clicking) isn't worth a write right away. */
@@ -211,6 +212,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         if (opts.open !== false) await get().openCanvas(id);
         return id;
       }
+      if (!get().index.nodes[id]) assertCanCreateCanvas(get().index);
       await commitIndex(createNode(get().index, 'canvas', name, parentId, id, now));
       if (opts.data) {
         await saveCanvasRecord(kv, id, {

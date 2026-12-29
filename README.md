@@ -137,7 +137,7 @@ The stack is React 19, TypeScript, Vite, Zustand, Tailwind, IndexedDB (`idb-keyv
 
 `/` is the landing page. `/app` is the canvas. Local canvases stay free and need no login.
 
-### Cloud Sync ($10)
+### Cloud Sync ($5/month, or $48/year)
 
 Local canvases work with no backend. Cloud Sync needs a free Cloudflare D1 database and Google OAuth:
 
@@ -152,9 +152,32 @@ Local canvases work with no backend. Cloud Sync needs a free Cloudflare D1 datab
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
    - `SESSION_SECRET` (long random string)
-   - optional `PRO_ALLOWLIST_EMAILS` (defaults to `sheetalsinghssr@gmail.com` only)
-   - optional `PAYMENT_LINK_URL` for the $10 checkout
-   - optional `UPGRADE_CONTACT_EMAIL` for “request to pay by email” (defaults to `sheetalsinghssr@gmail.com`)
+   - optional `PRO_ALLOWLIST_EMAILS` (server-only; defaults to `sheetalsinghssr@gmail.com` — never shipped in the client bundle)
+   - optional `UPGRADE_CONTACT_EMAIL` for “request to pay by email” (defaults to `sheetalsinghnew@gmail.com`, same as Feedback)
+   - optional Dodo Payments (when set, checkout buttons replace the email fallback):
+     - `DODO_PAYMENTS_API_KEY`
+     - `DODO_PAYMENTS_WEBHOOK_SECRET` (Standard Webhooks `whsec_…` secret)
+     - `DODO_PRODUCT_ID_MONTHLY` (or alias `DODO_PRODUCT_ID`) — **$5/month** product
+     - optional `DODO_PRODUCT_ID_ANNUAL` — **$48/year** product (hidden in UI if unset)
+     - `DODO_PAYMENTS_ENVIRONMENT` = `test_mode` or `live_mode`
+   - optional legacy `PAYMENT_LINK_URL` if you are not using Dodo yet
+   - optional early access (first **100** claims, **90** days each; owner allowlist excluded from the counter):
+     - `EARLY_ACCESS_LIMIT` (default `100`)
+     - `EARLY_ACCESS_DAYS` (default `90`)
+   - optional `CF_WEB_ANALYTICS_TOKEN` for Cloudflare Web Analytics (public beacon token)
+
+Point the Dodo webhook URL at `https://<your-domain>/api/webhooks/dodo` (Standard Webhooks `webhook-id` / `webhook-timestamp` / `webhook-signature`). When only the monthly product id is set, the upgrade UI shows monthly alone; set `DODO_PRODUCT_ID_ANNUAL` to also offer **$48/year**.
+
+### Shared Gemini (free trial)
+
+Set `GEMINI_API_KEY` for inline AI (`/api/ai/stream`) and the map agent free trial. Any shared-key request requires:
+
+- a signed-in Google session
+- durable per-account and site-wide daily caps in D1 (`ai_usage_daily`; defaults **20**/user and **500**/site — override with `AI_SHARED_*`)
+- input/output token caps (`AI_SHARED_MAX_INPUT_TOKENS` / `AI_SHARED_MAX_OUTPUT_TOKENS`)
+- Turnstile when `TURNSTILE_*` is configured
+
+Bring-your-own keys are unaffected. Speech-to-text never uses the shared Gemini key. Set `AGENT_ALLOW_SHARED_GEMINI=0` to keep the key for inline AI only. Unused `POST /api/ai/generate` returns **410**.
 
 Cloud Sync is capped at **100 canvases** and **25 MB** of stored JSON per account. Soft-deleted canvases clear their payload so they cannot grow storage without bound. Canvas ids are scoped per account (`PRIMARY KEY (user_id, id)`), so two Google accounts in the same browser can sync the same local id independently.
 
@@ -167,6 +190,8 @@ npx wrangler d1 migrations apply canvasgpt --remote
 ```
 
 Migration `0002_account_scoped_canvases.sql` rebuilds `canvases` with a composite primary key (preserving rows), clears soft-deleted payloads, and creates `upgrade_requests(user_id, email, created_at)`.
+
+Migration `0003_billing_early_access_analytics.sql` adds Dodo subscription columns, early-access tables, webhook idempotency, feedback, and privacy-preserving `analytics_daily` counters (no note content or emails).
 
 ### Turnstile (about 2 minutes)
 

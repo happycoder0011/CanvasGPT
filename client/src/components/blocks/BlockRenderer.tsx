@@ -10,7 +10,7 @@ import { TableBlock } from './TableBlock';
 import { DrawingBlock } from './DrawingBlock';
 import { cn } from '@/lib/utils';
 import type { Block } from '@/types';
-import { GripHorizontal, X } from 'lucide-react';
+import { GripHorizontal, Trash2 } from 'lucide-react';
 import { ConnectorHandles } from '@/components/canvas/ConnectorHandles';
 import { ResizeHandles } from '@/components/canvas/ResizeHandles';
 import { CollapseToggle } from '@/components/canvas/CollapseToggle';
@@ -412,20 +412,21 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
       {handlesLive && <ResizeHandles block={block} selected={isSelected} />}
       <CollapseToggle block={block} selected={isSelected} />
 
-      {/* ── Delete badge: a small chip tucked into the title strip's right end (clear of the corner
-           resize handle and the chevron). 18 px hit target, 10 px glyph, hover/selection only; it counter-scales
-           with the zoom (--inv-zoom, clamped) so it stays a usable size at 50 % and 200 %. ── */}
+      {/* ── Delete control: trash icon (not an X) so it is never confused with dismiss/close.
+           Tucked into the title strip's right end (clear of the corner resize handle and chevron).
+           22 px hit target; hover/selection only; counter-scales with zoom. ── */}
       <button
         type="button"
         data-delete-block={id}
         title="Delete block"
         aria-label="Delete block"
         className={cn(
-          'absolute z-30 w-[18px] h-[18px] rounded-full flex items-center justify-center cursor-pointer',
-          'bg-canvas-surface border border-canvas-border text-canvas-muted shadow-sm',
-          'hover:bg-red-700 hover:border-red-700 hover:text-white transition-[opacity,background-color,color] touch-manipulation',
-          collapsed ? 'top-[9px] right-[30px]' : 'top-[4px] right-[6px]',
-          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100',
+          'absolute z-30 w-[22px] h-[22px] rounded-md flex items-center justify-center cursor-pointer touch-manipulation',
+          'bg-canvas-surface border border-canvas-border text-red-700 shadow-sm',
+          'hover:bg-red-700 hover:border-red-700 hover:text-white active:bg-red-800',
+          'transition-[opacity,background-color,color,border-color]',
+          collapsed ? 'top-[7px] right-[30px]' : 'top-[3px] right-[4px]',
+          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
         )}
         style={{ transform: 'scale(clamp(0.8, var(--inv-zoom, 1), 2))', transformOrigin: 'top right' }}
         onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -438,7 +439,7 @@ const BlockView = memo(function BlockView({ block }: { block: Block }) {
           useCanvasStore.getState().deleteBlock(id);
         }}
       >
-        <X className="w-2.5 h-2.5" strokeWidth={2.5} />
+        <Trash2 className="w-3 h-3" strokeWidth={2.25} aria-hidden />
       </button>
     </div>
   );

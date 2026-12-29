@@ -220,7 +220,7 @@ export function AgentProviderSettings() {
         {info.local
           ? `${info.label} runs on your machine; nothing goes through the app server.`
           : 'Your key is stored only in this browser (localStorage) and sent with each request through the app proxy to the provider. It is never stored on the server.'}
-        {' '}The input bar stays locked until a provider is set. "continue without AI" on the bar opts into offline rules.
+        {' '}The input bar stays locked until a provider is set. “Continue without AI” uses a basic rules mode.
       </p>
 
       {msg && (

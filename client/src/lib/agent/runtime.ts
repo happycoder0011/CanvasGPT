@@ -65,11 +65,28 @@ export function panTo(id: string) {
 
 const isRateLimit = (e: unknown) => e instanceof LLMError && (e.status === 429 || e.status === 503);
 
+export function isSharedGeminiCapError(e: unknown): e is LLMError {
+  return e instanceof LLMError && (e.code === 'user_cap' || e.code === 'site_cap');
+}
+
 export function classifyQueueError(e: unknown): ErrorClass {
   if (e instanceof NoProviderError) return { kind: 'nokey' };
+  if (e instanceof LLMError && e.code === 'sign_in_required') {
+    return { kind: 'nokey', message: e.message };
+  }
+  // Cap errors usually fall back to offline inside processInput; if they escape, treat as soft failure.
+  if (isSharedGeminiCapError(e)) {
+    useSettingsStore.getState().setOfflineOk(true);
+    return { kind: 'fail', message: e.message };
+  }
   if (isProviderAuthError(e)) return { kind: 'auth' };
   if (e instanceof LLMError && isRateLimit(e)) {
-    return { kind: 'rate', message: e.status === 429 ? 'Rate limited by the provider' : 'Provider is busy', retryAfterMs: e.retryAfter !== undefined ? e.retryAfter * 1000 : undefined };
+    // Cap errors already handled above; remaining 429/503 are provider rate limits.
+    return {
+      kind: 'rate',
+      message: e.status === 429 ? 'Rate limited by the provider' : 'Provider is busy',
+      retryAfterMs: e.retryAfter !== undefined ? e.retryAfter * 1000 : undefined,
+    };
   }
   return { kind: 'fail', message: e instanceof Error ? e.message : String(e) };
 }
@@ -98,10 +115,14 @@ async function processNote(item: QueueItem, ctx: { onWait: (ms: number) => void 
     const res = await processInput(item.text, {
       llm,
       fallbackOnError: online,
-      rethrowOn: isRateLimit,
+      // Wait out provider 429/503, but shared Gemini daily caps fall through to offline rules.
+      rethrowOn: (e) => isRateLimit(e) && !isSharedGeminiCapError(e),
       screen: { width: window.innerWidth, height: window.innerHeight },
     });
     if (res.mode === 'empty') return;
+    if (res.usedFallback && online) {
+      useSettingsStore.getState().setOfflineOk(true);
+    }
     const changed = [...res.effects.created, ...res.effects.updated].filter((id) => useCanvasStore.getState().blocks[id]);
     ui.highlight(changed);
     const target = res.effects.focus ?? res.effects.created[res.effects.created.length - 1] ?? res.effects.updated[0];
@@ -112,7 +133,17 @@ async function processNote(item: QueueItem, ctx: { onWait: (ms: number) => void 
       if (!editing && (quiet || res.effects.focus)) panTo(target);
       else action = { label: 'Show', run: () => panTo(target) };
     }
-    ui.toast(res.status, res.usedFallback ? 'error' : 'success', res.usedFallback ? 6000 : 3500, action);
+    if (res.usedFallback && /free Gemini|limit|cap/i.test(res.error || '')) {
+      action = { label: 'Add key', run: () => useSettingsStore.getState().openSettings('agent-key') };
+      ui.toast(
+        'Free Gemini limit reached — continued offline. Add your own key for full AI.',
+        'info',
+        10_000,
+        action,
+      );
+    } else {
+      ui.toast(res.status, res.usedFallback ? 'error' : 'success', res.usedFallback ? 6000 : 3500, action);
+    }
   } catch (e) {
     if (isProviderAuthError(e)) useSettingsStore.getState().setKeyRejected(provider ?? useSettingsStore.getState().config.provider);
     willRetry = isProviderAuthError(e) || isRateLimit(e) || e instanceof NoProviderError;
