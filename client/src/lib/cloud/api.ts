@@ -1,9 +1,18 @@
+import type { CloudSyncPlan } from './pricing';
+
 export interface CloudUser {
   id: string;
   email: string;
   name: string | null;
   avatarUrl: string | null;
   isPro: boolean;
+  earlyAccessUntil?: string | null;
+  dodoCustomerId?: string | null;
+}
+
+export interface BillingPlans {
+  monthly: boolean;
+  annual: boolean;
 }
 
 export interface CloudStatus {
@@ -12,10 +21,19 @@ export interface CloudStatus {
   dbConfigured: boolean;
   paymentLinkUrl: string | null;
   upgradeContactEmail: string | null;
+  billingConfigured: boolean;
+  plans: BillingPlans;
+  portalAvailable: boolean;
+  earlyAccessRemaining?: number | null;
+  earlyAccessLimit?: number | null;
+  earlyAccessDays?: number | null;
   turnstileSiteKey: string | null;
   turnstileRequired: boolean;
+  cfWebAnalyticsToken?: string | null;
   user: CloudUser | null;
 }
+
+const emptyPlans = (): BillingPlans => ({ monthly: false, annual: false });
 
 export async function fetchCloudStatus(): Promise<CloudStatus> {
   try {
@@ -27,8 +45,15 @@ export async function fetchCloudStatus(): Promise<CloudStatus> {
       dbConfigured: !!data.dbConfigured,
       paymentLinkUrl: data.paymentLinkUrl ?? null,
       upgradeContactEmail: data.upgradeContactEmail ?? null,
+      billingConfigured: !!data.billingConfigured,
+      plans: data.plans ?? emptyPlans(),
+      portalAvailable: !!data.portalAvailable,
+      earlyAccessRemaining: data.earlyAccessRemaining ?? null,
+      earlyAccessLimit: data.earlyAccessLimit ?? null,
+      earlyAccessDays: data.earlyAccessDays ?? null,
       turnstileSiteKey: data.turnstileSiteKey ?? null,
       turnstileRequired: !!data.turnstileRequired,
+      cfWebAnalyticsToken: data.cfWebAnalyticsToken ?? null,
       user: data.user ?? null,
     };
   } catch {
@@ -38,8 +63,15 @@ export async function fetchCloudStatus(): Promise<CloudStatus> {
       dbConfigured: false,
       paymentLinkUrl: null,
       upgradeContactEmail: null,
+      billingConfigured: false,
+      plans: emptyPlans(),
+      portalAvailable: false,
+      earlyAccessRemaining: null,
+      earlyAccessLimit: null,
+      earlyAccessDays: null,
       turnstileSiteKey: null,
       turnstileRequired: false,
+      cfWebAnalyticsToken: null,
       user: null,
     };
   }
@@ -152,4 +184,38 @@ export async function requestUpgradePayment(): Promise<{
     mailto: data.mailto || '',
     upgradeContactEmail: data.upgradeContactEmail || '',
   };
+}
+
+export async function startCheckout(plan: CloudSyncPlan): Promise<
+  | { ok: true; checkoutUrl: string }
+  | { ok: false; status: number; error: string }
+> {
+  const res = await fetch('/api/billing/checkout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Origin: location.origin },
+    body: JSON.stringify({ plan }),
+  });
+  const data = await res.json().catch(() => ({})) as { checkoutUrl?: string; error?: string };
+  if (!res.ok || !data.checkoutUrl) {
+    return { ok: false, status: res.status, error: data.error || 'Could not start checkout' };
+  }
+  return { ok: true, checkoutUrl: data.checkoutUrl };
+}
+
+export async function openBillingPortal(): Promise<
+  | { ok: true; link: string }
+  | { ok: false; status: number; error: string }
+> {
+  const res = await fetch('/api/billing/portal', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Origin: location.origin },
+    body: '{}',
+  });
+  const data = await res.json().catch(() => ({})) as { link?: string; error?: string };
+  if (!res.ok || !data.link) {
+    return { ok: false, status: res.status, error: data.error || 'Could not open billing portal' };
+  }
+  return { ok: true, link: data.link };
 }

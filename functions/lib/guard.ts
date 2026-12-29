@@ -27,10 +27,13 @@ export function clientIp(request: Request): string {
     || 'unknown';
 }
 
+export const WEBHOOK_BODY_MAX = 256 * 1024;
+
 export function bodyLimitFor(pathname: string): number {
   if (pathname.startsWith('/api/sync')) return SYNC_BODY_MAX;
   if (pathname === '/api/agent/transcribe') return TRANSCRIBE_BODY_MAX;
   if (pathname.startsWith('/api/ai') || pathname.startsWith('/api/agent')) return AI_BODY_MAX;
+  if (pathname.startsWith('/api/webhooks/')) return WEBHOOK_BODY_MAX;
   return AUTH_BODY_MAX;
 }
 
@@ -43,6 +46,11 @@ export function allowedMethods(pathname: string): string[] | null {
   if (pathname === '/api/sync/canvases') return ['GET', 'POST'];
   if (pathname.startsWith('/api/sync/canvases/')) return ['GET', 'PUT', 'DELETE'];
   if (pathname === '/api/upgrade/request') return ['POST'];
+  if (pathname === '/api/billing/checkout' || pathname === '/api/billing/portal') return ['POST'];
+  if (pathname === '/api/webhooks/dodo') return ['POST'];
+  if (pathname === '/api/early-access/claim') return ['POST'];
+  if (pathname === '/api/feedback') return ['POST'];
+  if (pathname === '/api/analytics/events') return ['POST'];
   if (pathname === '/api/ai/generate' || pathname === '/api/ai/stream') return ['POST'];
   if (pathname === '/api/agent/chat' || pathname === '/api/agent/models' || pathname === '/api/agent/transcribe') return ['POST'];
   if (pathname.startsWith('/api/')) return ['GET', 'POST', 'PUT', 'DELETE'];
@@ -61,6 +69,9 @@ export function checkMethod(request: Request, pathname: string): Response | null
 
 export function checkSameOrigin(request: Request): Response | null {
   if (!MUTATING.has(request.method)) return null;
+  const pathname = new URL(request.url).pathname.replace(/\/$/, '') || '/';
+  // External providers (Dodo) POST webhooks without a browser Origin.
+  if (pathname.startsWith('/api/webhooks/')) return null;
   const origin = request.headers.get('Origin');
   const expected = new URL(request.url).origin;
   if (!origin || origin !== expected) {
@@ -121,7 +132,10 @@ export function rateLimitGroup(pathname: string): string {
   if (pathname.startsWith('/api/ai')) return 'ai';
   if (pathname.startsWith('/api/agent')) return 'agent';
   if (pathname.startsWith('/api/sync')) return 'sync';
-  if (pathname.startsWith('/api/upgrade')) return 'upgrade';
+  if (pathname.startsWith('/api/upgrade') || pathname.startsWith('/api/billing')) return 'upgrade';
+  if (pathname.startsWith('/api/webhooks/')) return 'webhook';
+  if (pathname.startsWith('/api/analytics')) return 'analytics';
+  if (pathname.startsWith('/api/early-access') || pathname.startsWith('/api/feedback')) return 'upgrade';
   if (pathname.startsWith('/api/auth')) return 'auth';
   return 'api';
 }
@@ -153,7 +167,9 @@ export function checkRateLimit(
 export function rateLimitFor(pathname: string): { limit: number; windowMs: number } {
   if (pathname.startsWith('/api/ai') || pathname.startsWith('/api/agent')) return { limit: 30, windowMs: 60_000 };
   if (pathname.startsWith('/api/sync')) return { limit: 40, windowMs: 60_000 };
-  if (pathname.startsWith('/api/upgrade')) return { limit: 10, windowMs: 60_000 };
+  if (pathname.startsWith('/api/upgrade') || pathname.startsWith('/api/billing')) return { limit: 10, windowMs: 60_000 };
+  if (pathname.startsWith('/api/webhooks/')) return { limit: 120, windowMs: 60_000 };
+  if (pathname.startsWith('/api/analytics')) return { limit: 30, windowMs: 60_000 };
   if (pathname.startsWith('/api/auth')) return { limit: 20, windowMs: 60_000 };
   return { limit: 60, windowMs: 60_000 };
 }

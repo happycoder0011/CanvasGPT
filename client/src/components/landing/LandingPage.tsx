@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, HardDrive } from 'lucide-react';
-import { fetchCloudStatus, type CloudStatus } from '@/lib/cloud/api';
+import { fetchCloudStatus, startCheckout, type CloudStatus } from '@/lib/cloud/api';
 import { DEFAULT_UPGRADE_CONTACT_EMAIL, upgradeMailto } from '@/lib/cloud/upgrade';
+import {
+  CLOUD_SYNC_ANNUAL_PRICE_LABEL,
+  CLOUD_SYNC_MONTHLY_PRICE_LABEL,
+  CLOUD_SYNC_PLANS,
+} from '@/lib/cloud/pricing';
 import { UpgradePrompt } from '@/components/cloud/UpgradePrompt';
+import { track } from '@/lib/analytics';
 
 export function navigate(path: string) {
   if (location.pathname === path) return;
@@ -82,35 +88,77 @@ export function LandingPage() {
               Sign in with Google to sync canvases with Cloudflare D1.
               Local canvases stay free even if you never upgrade.
             </p>
-            <p className="mt-4 text-2xl">$10</p>
+            <p className="mt-4 text-2xl">{CLOUD_SYNC_MONTHLY_PRICE_LABEL}</p>
+            {status?.plans?.annual ? (
+              <p className="mt-1 text-sm text-canvas-muted">or {CLOUD_SYNC_ANNUAL_PRICE_LABEL}</p>
+            ) : null}
             <div className="mt-4 flex flex-col gap-2">
-              {status?.paymentLinkUrl ? (
+              {status?.billingConfigured && status.plans?.monthly ? (
+                <button
+                  type="button"
+                  data-testid="landing-checkout-monthly"
+                  className="btn btn-primary w-full"
+                  onClick={() => {
+                    if (status.user) {
+                      track('checkout_started');
+                      void startCheckout('monthly').then((r) => {
+                        if (r.ok) location.href = r.checkoutUrl;
+                        else setShowPay(true);
+                      });
+                    } else setShowPay(true);
+                  }}
+                >
+                  {CLOUD_SYNC_PLANS.monthly.cta}
+                </button>
+              ) : null}
+              {status?.billingConfigured && status.plans?.annual ? (
+                <button
+                  type="button"
+                  data-testid="landing-checkout-annual"
+                  className="btn btn-secondary w-full"
+                  onClick={() => {
+                    if (status.user) {
+                      track('checkout_started');
+                      void startCheckout('annual').then((r) => {
+                        if (r.ok) location.href = r.checkoutUrl;
+                        else setShowPay(true);
+                      });
+                    } else setShowPay(true);
+                  }}
+                >
+                  {CLOUD_SYNC_PLANS.annual.cta}
+                </button>
+              ) : null}
+              {!status?.billingConfigured && status?.paymentLinkUrl ? (
                 <a
                   href={status.paymentLinkUrl}
                   className="btn btn-primary w-full no-underline"
                 >
-                  Upgrade for $10
+                  Upgrade · {CLOUD_SYNC_MONTHLY_PRICE_LABEL}
                 </a>
               ) : null}
-              <button
-                type="button"
-                data-testid="landing-request-to-pay"
-                onClick={() => {
-                  if (status?.user) setShowPay(true);
-                  else {
-                    // Not signed in on landing — still open a prefilled mail without account email.
-                    window.location.href = upgradeMailto({
-                      contactEmail: contact,
-                      accountEmail: '(sign in on the canvas, then request again so we can match your Google account)',
-                    });
-                  }
-                }}
-                className="btn btn-secondary w-full"
-              >
-                Request to pay by email
-              </button>
+              {!status?.billingConfigured ? (
+                <button
+                  type="button"
+                  data-testid="landing-request-to-pay"
+                  onClick={() => {
+                    if (status?.user) setShowPay(true);
+                    else {
+                      window.location.href = upgradeMailto({
+                        contactEmail: contact,
+                        accountEmail: '(sign in on the canvas, then request again so we can match your Google account)',
+                      });
+                    }
+                  }}
+                  className="btn btn-secondary w-full"
+                >
+                  Request to pay by email
+                </button>
+              ) : null}
               <p className="text-xs text-canvas-muted">
-                Opens a message to {contact}. Signed-in requests are also saved server-side.
+                {status?.billingConfigured
+                  ? 'Sign in on the canvas to complete checkout.'
+                  : `Opens a message to ${contact}. Signed-in requests are also saved server-side.`}
               </p>
             </div>
           </article>
@@ -125,11 +173,13 @@ export function LandingPage() {
         </section>
       </main>
 
-      {showPay && status?.user ? (
+      {showPay ? (
         <UpgradePrompt
-          accountEmail={status.user.email}
-          paymentLinkUrl={status.paymentLinkUrl}
-          upgradeContactEmail={status.upgradeContactEmail}
+          accountEmail={status?.user?.email}
+          paymentLinkUrl={status?.paymentLinkUrl}
+          upgradeContactEmail={status?.upgradeContactEmail}
+          billingConfigured={!!status?.billingConfigured}
+          plans={status?.plans}
           onClose={() => setShowPay(false)}
         />
       ) : null}

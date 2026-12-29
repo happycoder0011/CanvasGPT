@@ -219,6 +219,8 @@ export function CloudBar() {
           accountEmail={status?.user?.email}
           paymentLinkUrl={status?.paymentLinkUrl}
           upgradeContactEmail={status?.upgradeContactEmail}
+          billingConfigured={!!status?.billingConfigured}
+          plans={status?.plans}
           onClose={dismissUpgrade}
         />
       )}

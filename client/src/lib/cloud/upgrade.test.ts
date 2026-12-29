@@ -8,11 +8,15 @@ describe('upgrade payment request helpers', () => {
     expect(upgradeContactEmail('  Owner@Example.com ')).toBe('owner@example.com');
   });
 
-  it('builds a mailto with the requester account filled in', () => {
+  it('builds a mailto with the requester account and current prices', () => {
     const href = upgradeMailto({ accountEmail: 'Buyer@Example.com' });
     expect(href.startsWith(`mailto:${DEFAULT_UPGRADE_CONTACT_EMAIL}?`)).toBe(true);
     expect(href).toContain(encodeURIComponent('Cloud Sync payment request'));
-    expect(decodeURIComponent(href)).toContain('buyer@example.com');
+    const decoded = decodeURIComponent(href);
+    expect(decoded).toContain('buyer@example.com');
+    expect(decoded).toContain('$5/month');
+    expect(decoded).toContain('$48/year');
+    expect(decoded).not.toContain('$10');
     expect(href.toLowerCase()).not.toContain('sheetalsinghssr');
   });
 });

@@ -1,4 +1,6 @@
-/** Payment-request helpers for Cloud Sync (no payment processor yet). */
+/** Payment-request helpers for Cloud Sync (email fallback when Dodo is unset). */
+
+import { cloudSyncPayRequestBody } from './pricing';
 
 /** Same public inbox as sidebar / README feedback — never the owner allowlist address. */
 export const DEFAULT_UPGRADE_CONTACT_EMAIL = 'sheetalsinghnew@gmail.com';
@@ -14,8 +16,6 @@ export function upgradeMailto(opts: {
 }): string {
   const to = upgradeContactEmail(opts.contactEmail);
   const subject = encodeURIComponent('CanvasGPT Cloud Sync payment request');
-  const body = encodeURIComponent(
-    `Hi,\n\nI'd like to pay for CanvasGPT Cloud Sync ($10).\n\nMy signed-in account: ${opts.accountEmail.trim().toLowerCase()}\n\nThanks.`,
-  );
+  const body = encodeURIComponent(cloudSyncPayRequestBody(opts.accountEmail));
   return `mailto:${to}?subject=${subject}&body=${body}`;
 }

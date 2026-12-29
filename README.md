@@ -137,7 +137,7 @@ The stack is React 19, TypeScript, Vite, Zustand, Tailwind, IndexedDB (`idb-keyv
 
 `/` is the landing page. `/app` is the canvas. Local canvases stay free and need no login.
 
-### Cloud Sync ($10)
+### Cloud Sync ($5/month, or $48/year)
 
 Local canvases work with no backend. Cloud Sync needs a free Cloudflare D1 database and Google OAuth:
 
@@ -153,8 +153,14 @@ Local canvases work with no backend. Cloud Sync needs a free Cloudflare D1 datab
    - `GOOGLE_CLIENT_SECRET`
    - `SESSION_SECRET` (long random string)
    - optional `PRO_ALLOWLIST_EMAILS` (server-only; defaults to `sheetalsinghssr@gmail.com` — never shipped in the client bundle)
-   - optional `PAYMENT_LINK_URL` for the $10 checkout
    - optional `UPGRADE_CONTACT_EMAIL` for “request to pay by email” (defaults to `sheetalsinghnew@gmail.com`, same as Feedback)
+   - optional Dodo Payments (when set, checkout buttons replace the email fallback):
+     - `DODO_PAYMENTS_API_KEY`
+     - `DODO_PAYMENTS_WEBHOOK_SECRET` (Standard Webhooks `whsec_…` secret)
+     - `DODO_PRODUCT_ID_MONTHLY` (or alias `DODO_PRODUCT_ID`) — **$5/month** product
+     - optional `DODO_PRODUCT_ID_ANNUAL` — **$48/year** product (hidden in UI if unset)
+     - `DODO_PAYMENTS_ENVIRONMENT` = `test_mode` or `live_mode`
+   - optional legacy `PAYMENT_LINK_URL` if you are not using Dodo yet
 
 Cloud Sync is capped at **100 canvases** and **25 MB** of stored JSON per account. Soft-deleted canvases clear their payload so they cannot grow storage without bound. Canvas ids are scoped per account (`PRIMARY KEY (user_id, id)`), so two Google accounts in the same browser can sync the same local id independently.
 

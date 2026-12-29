@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE, parseCookies, verifySession, type SessionPayload,
 } from '../../client/src/lib/cloud/session';
 import { resolveProAllowlist } from './allowlist';
+import { dodoConfigured, dodoPlansAvailable, type DodoEnv } from './dodo';
 import { turnstilePublic, type TurnstileEnv } from './turnstile';
 
 export interface D1Prepared {
@@ -17,7 +18,7 @@ export interface D1Like {
   prepare(query: string): D1Prepared;
 }
 
-export interface CloudEnv extends TurnstileEnv {
+export interface CloudEnv extends TurnstileEnv, DodoEnv {
   DB?: D1Like;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -26,6 +27,9 @@ export interface CloudEnv extends TurnstileEnv {
   PAYMENT_LINK_URL?: string;
   /** Inbox for “I want to pay” mailto + recorded upgrade requests. Defaults to the public feedback address. */
   UPGRADE_CONTACT_EMAIL?: string;
+  EARLY_ACCESS_LIMIT?: string;
+  EARLY_ACCESS_DAYS?: string;
+  CF_WEB_ANALYTICS_TOKEN?: string;
 }
 
 export interface UserRow {
@@ -36,6 +40,11 @@ export interface UserRow {
   is_pro: number;
   created_at: string;
   updated_at: string;
+  dodo_customer_id?: string | null;
+  dodo_subscription_id?: string | null;
+  subscription_status?: string | null;
+  early_access_until?: string | null;
+  early_access_claimed_at?: string | null;
 }
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
@@ -67,7 +76,12 @@ export async function readSession(request: Request, env: CloudEnv): Promise<Sess
 
 export async function loadUser(env: CloudEnv, uid: string): Promise<UserRow | null> {
   if (!env.DB) return null;
-  return env.DB.prepare('SELECT id, email, name, avatar_url, is_pro, created_at, updated_at FROM users WHERE id = ?')
+  return env.DB.prepare(
+    `SELECT id, email, name, avatar_url, is_pro, created_at, updated_at,
+            dodo_customer_id, dodo_subscription_id, subscription_status,
+            early_access_until, early_access_claimed_at
+     FROM users WHERE id = ?`,
+  )
     .bind(uid)
     .first<UserRow>();
 }
@@ -77,6 +91,7 @@ export function userIsPro(user: UserRow, env: CloudEnv): boolean {
     email: user.email,
     isPro: user.is_pro,
     allowlist: resolveProAllowlist(env.PRO_ALLOWLIST_EMAILS),
+    earlyAccessUntil: user.early_access_until,
   });
 }
 
@@ -97,14 +112,20 @@ export function sessionIsPro(session: SessionPayload, env: CloudEnv): boolean {
   return sessionMayAccessCloudSync(session, env);
 }
 
-export function statusPayload(env: CloudEnv) {
+export function statusPayload(env: CloudEnv, user?: UserRow | null) {
   const cfg = cloudConfigured(env);
+  const billing = dodoConfigured(env);
+  const plans = dodoPlansAvailable(env);
   return {
     configured: cfg.ready,
     oauthConfigured: cfg.oauth,
     dbConfigured: cfg.db,
     paymentLinkUrl: env.PAYMENT_LINK_URL || null,
     upgradeContactEmail: upgradeContactEmail(env.UPGRADE_CONTACT_EMAIL),
+    billingConfigured: billing,
+    plans,
+    portalAvailable: !!(user?.is_pro && user?.dodo_customer_id),
+    cfWebAnalyticsToken: env.CF_WEB_ANALYTICS_TOKEN || null,
     ...turnstilePublic(env),
   };
 }
@@ -155,7 +176,7 @@ export async function requirePro(request: Request, env: CloudEnv): Promise<
     return {
       ok: false,
       response: json({
-        error: 'Cloud Sync is $10. Local canvases stay free.',
+        error: 'Cloud Sync is $5/month. Local canvases stay free.',
         signedIn: true,
         isPro: false,
         paymentLinkUrl: env.PAYMENT_LINK_URL || null,
@@ -172,7 +193,7 @@ export async function requirePro(request: Request, env: CloudEnv): Promise<
     return {
       ok: false,
       response: json({
-        error: 'Cloud Sync is $10. Local canvases stay free.',
+        error: 'Cloud Sync is $5/month. Local canvases stay free.',
         signedIn: true,
         isPro: false,
         paymentLinkUrl: env.PAYMENT_LINK_URL || null,
